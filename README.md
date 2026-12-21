@@ -65,9 +65,10 @@
 | `sw.js` | Service Worker，採用網路優先、離線時退回快取的策略；跨網域 API 請求不攔截 |
 | `tailwind.css` / `tailwind.input.css` | 預先編譯的樣式與其輸入檔 |
 | `tests/smoke.js` | 自動化冒煙測試 |
+| `vendor/` | Chart.js、datalabels、Leaflet（由 `npm run build:vendor` 從固定版本複製，Service Worker 會快取） |
 | `LICENSE` | GNU Affero General Public License v3.0（AGPL-3.0） |
 
-前端函式庫與服務（皆由 CDN 載入）：
+前端函式庫與服務（Chart.js、datalabels、Leaflet 放在 `vendor/`；字型、地圖圖磚與 API 由外部服務提供）：
 
 - [Tailwind CSS](https://tailwindcss.com/)（樣式）
 - [Chart.js 4.4.1](https://www.chartjs.org/) 與 [chartjs-plugin-datalabels 2.2.0](https://chartjs-plugin-datalabels.netlify.app/)（圖表）
@@ -86,6 +87,7 @@
 ```bash
 npm install
 npm run build:css     # 產生 tailwind.css
+npm run build:vendor  # 升級函式庫版本後，重新產生 vendor/
 npm test              # 冒煙測試（Playwright + 模擬 API）；首次需 npx playwright install chromium
 ```
 
@@ -107,11 +109,13 @@ python3 -m http.server 8000
 
 ## ⚠️ 已知限制與待改進事項
 
+- **定位失敗**：拒絕定位或逾時會顯示提示，並改用預設地點（新竹一帶）。
+
 - **GraphCast 已移除**：Open-Meteo 的 `gfs_graphcast025` 目前全球都沒有資料（回傳全為空值），因此不提供；若瀏覽器先前儲存了這個選項，會自動重設為 Auto。
 - **準確度排行的限制**：WeatherNext 2 不在 Previous Runs API 內，所以不參與排名；Open-Meteo 的歷史預報資料並非每個模式都有。
 - **各模式預報天數不同**：部分模式（例如 ICON、UKMO、CMA）的預報範圍少於 8 天，比較圖後段可能沒有該條線。
 - **偶發的連線失敗**：Open-Meteo 偶爾回傳空內容，程式會自動重試；全部失敗時該區塊會顯示提示文字。
-- **外部依賴**：所有函式庫都來自 CDN，模式比較與 WeatherNext 2 沒有離線快取；完全離線且從未載入過時無法取得新資料。
+- **外部依賴**：圖表與地圖函式庫已放在 repo 內可離線使用，字型與地圖圖磚仍需網路；模式比較與 WeatherNext 2 沒有離線快取；完全離線且從未載入過時無法取得新資料。
 - **資料延遲**：天氣資料來自 Open-Meteo 的模式預報，並非即時觀測站資料。
 - **自動更新有限**：頁面停留在前景時不會定時刷新；需下拉重新整理，或離開後回來（超過 15 分鐘）才會自動更新。
 - **雷達資料**：RainViewer 的公開雷達圖磚解析度與縮放層級有限，放大後會變模糊；該服務若調整公開 API，雷達可能暫時無法顯示。

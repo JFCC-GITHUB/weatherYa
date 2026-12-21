@@ -10,10 +10,10 @@
     <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);</script>
     <script>(function(){try{var s=localStorage.getItem('wy_v6_theme');var d=s?s==='dark':matchMedia('(prefers-color-scheme: dark)').matches;if(d)document.documentElement.classList.add('dark');}catch(e){}})();</script>
     
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="vendor/chart.umd.js"></script>
+    <script src="vendor/chartjs-plugin-datalabels.min.js"></script>
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <script src="vendor/leaflet.js"></script>
     
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=Noto+Sans+TC:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap');
@@ -235,6 +235,7 @@
         </div>
 
         <p id="stale-note" class="text-[11px] font-black text-amber-600"></p>
+        <p id="geo-note" role="status" class="text-[11px] font-black text-amber-600"></p>
         <section class="flex justify-between items-center gap-4">
             <div class="flex-grow min-w-0">
                 <div class="flex items-center gap-2 mb-2">
@@ -404,6 +405,7 @@
                 updated: "更新於", ptr_pull: "下拉重新整理", ptr_release: "放開即可重新整理",
                 tab_ov: "概覽", tab_md: "模式", tab_d14: "14日",
                 acc: "預報準確度（過去 7 天）", acc_note: "拿各模式「前一天發布的預測」和「事後的最新分析值」比，看逐時氣溫平均差幾度，數字越小越準。對照值是模式自己事後的分析，不是氣象站實測，所以只適合用來互相比較。", acc_fail: "暫無資料", acc_none: "資料不足，無法排名",
+                geo_fail: "無法取得定位，目前顯示預設地點（新竹一帶）",
                 cities: { gps: "目前位置", zhubei: "竹北"}
             },
             en: {
@@ -432,6 +434,7 @@
                 updated: "Updated", ptr_pull: "Pull to refresh", ptr_release: "Release to refresh",
                 tab_ov: "Overview", tab_md: "Models", tab_d14: "14 Days",
                 acc: "Forecast accuracy (last 7 days)", acc_note: "Compares what each model predicted a day ahead with its own later analysis: the average hourly temperature error. Smaller is better. The reference is the model's analysis, not a weather station, so use it only to compare models with each other.", acc_fail: "No data", acc_none: "Not enough data to rank",
+                geo_fail: "Location unavailable: showing the default place (Hsinchu)",
                 cities: { gps: "GPS", zhubei: "Zhubei"}
             },
             ja: {
@@ -460,6 +463,7 @@
                 updated: "更新", ptr_pull: "引いて更新", ptr_release: "離して更新",
                 tab_ov: "概要", tab_md: "モデル", tab_d14: "14日",
                 acc: "予報の精度（過去7日）", acc_note: "各モデルが前日に出した予報と、後から得られた最新の解析値を比べ、毎時気温の平均誤差を表示します。小さいほど正確です。基準はモデル自身の解析値で観測所の実測ではないため、モデル同士の比較にのみ使えます。", acc_fail: "データなし", acc_none: "順位付けに十分なデータがありません",
+                geo_fail: "位置情報を取得できないため、初期地点（新竹付近）を表示しています",
                 cities: { gps: "現在地", zhubei: "竹北"}
             }
         };
@@ -1394,17 +1398,25 @@
             localStorage.setItem('wy_v6_active', id);
             setLoading(true);
             const loc = STATE.locations.find(l => l.id === id);
+            STATE.geoFailed = false;
+            showGeoNote();
             if(id === 'gps') {
-                navigator.geolocation.getCurrentPosition(p => {
-                    STATE.coords = { lat: p.coords.latitude, lon: p.coords.longitude };
-                    refresh();
-                }, () => { STATE.coords = { lat: 24.83, lon: 121.01 }; refresh(); }, { timeout: 6000 });
+                // 定位回呼可能晚於使用者切到別的地點，晚到就丟掉
+                const done = (coords, failed) => {
+                    if (STATE.activeId !== 'gps') return;
+                    STATE.coords = coords; STATE.geoFailed = failed; showGeoNote(); refresh();
+                };
+                navigator.geolocation.getCurrentPosition(
+                    p => done({ lat: p.coords.latitude, lon: p.coords.longitude }, false),
+                    () => done({ lat: 24.83, lon: 121.01 }, true), { timeout: 6000 });
             } else { 
                 STATE.coords = { lat: loc.lat, lon: loc.lon }; 
                 refresh(); 
             }
             renderLocationBar();
         }
+
+        function showGeoNote() { document.getElementById('geo-note').innerText = STATE.geoFailed ? t('geo_fail') : ''; }
 
         function toggleSearch(s) { 
             document.getElementById('search-modal').classList.toggle('hidden', !s); 
@@ -1426,11 +1438,15 @@
                     d.className = "bg-slate-50 p-6 rounded-2xl flex justify-between items-center active:scale-95 transition-all";
                     d.innerHTML = `
                         <div class="min-w-0 flex-grow">
-                            <div class="font-black text-slate-900 truncate text-lg">${r.name}</div>
-                            <div class="text-[10px] font-bold text-slate-400 uppercase truncate">${r.admin1||''}, ${r.country}</div>
+                            <div class="font-black text-slate-900 truncate text-lg"></div>
+                            <div class="text-[10px] font-bold text-slate-400 uppercase truncate"></div>
                         </div>
                         <div class="bg-blue-600 text-white px-5 py-2 rounded-xl font-black text-[10px] uppercase">${t('add')}</div>
                     `;
+                    // 地名來自外部 API，一律用 textContent 填入
+                    const [nameEl, areaEl] = d.firstElementChild.children;
+                    nameEl.textContent = r.name;
+                    areaEl.textContent = [r.admin1, r.country].filter(Boolean).join(', ');
                     d.onclick = () => {
                         const newId = 'loc_'+Date.now();
                         STATE.locations.push({ id: newId, name: r.name, lat: r.latitude, lon: r.longitude });
@@ -1473,6 +1489,7 @@
             document.getElementById('ui-lbl-cmp').innerText = t('cmp');
             document.getElementById('ui-lbl-ens').innerText = t('ens');
             document.getElementById('ui-lbl-acc').innerText = t('acc');
+            showGeoNote();
             document.getElementById('ui-acc-note').innerText = t('acc_note');
             document.getElementById('ui-ens-note').innerText = t('ens_note');
             document.getElementById('ui-cmp-note').innerText = t('cmp_note');

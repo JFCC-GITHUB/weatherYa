@@ -5,12 +5,19 @@
  *       跨網域請求（天氣 API、CDN、地圖）不攔截，直接交給瀏覽器。
  */
 
-const CACHE_NAME = 'retroweather-pro-v3';
+const CACHE_NAME = 'retroweather-pro-v4';
 const ASSETS_TO_CACHE = [
   'RetroWeather.html',
   'manifest.json',
   'tailwind.css',
-  'icon-512.png'
+  'icon-512.png',
+  'vendor/chart.umd.js',
+  'vendor/chartjs-plugin-datalabels.min.js',
+  'vendor/leaflet.js',
+  'vendor/leaflet.css',
+  'vendor/images/marker-icon.png',
+  'vendor/images/marker-icon-2x.png',
+  'vendor/images/marker-shadow.png'
 ];
 
 self.addEventListener('install', (event) => {

@@ -67,7 +67,8 @@ function mockPrevRuns(u) {
   await ctx.route('https://previous-runs-api.open-meteo.com/**', r => json(r, mockPrevRuns(new URL(r.request().url()))));
   await ctx.route('https://air-quality-api.open-meteo.com/**', r => json(r, { current: { us_aqi: 58 } }));
   await ctx.route('https://nominatim.openstreetmap.org/**', r => json(r, { address: { city: 'Zhubei' } }));
-  for (const pat of ['https://api.rainviewer.com/**', '**/*basemaps.cartocdn.com/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
+  // CDN 全部擋掉：頁面必須只靠 repo 裡的函式庫運作
+  for (const pat of ['https://cdn.jsdelivr.net/**', 'https://unpkg.com/**', 'https://cdn.tailwindcss.com/**', 'https://api.rainviewer.com/**', '**/*basemaps.cartocdn.com/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
 
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -134,8 +135,30 @@ function mockPrevRuns(u) {
     assert.ok(await page.evaluate(() => [...document.styleSheets].some(s => (s.href || '').endsWith('tailwind.css'))));
     assert.strictEqual(await page.$eval('.stat-card.bg-blue-600', e => getComputedStyle(e).borderTopWidth), '0px');
   });
-  check('離線：API 全斷時顯示快取與提示', async () => {
+  check('定位失敗時顯示提示，切到固定地點就消失', async () => {
+    const denied = await browser.newContext();   // 沒給 geolocation 權限
+    await denied.route('**/*', r => r.request().url().startsWith('http://localhost') ? r.continue() : r.abort());
+    const p = await denied.newPage(); p.on('pageerror', e => errors.push(e.message));
+    await p.goto(base);
+    await p.waitForFunction(() => document.getElementById('geo-note').innerText.length > 0, null, { timeout: 20000 });
+    await p.evaluate(() => switchLocation('zhubei'));
+    assert.strictEqual(await p.textContent('#geo-note'), '');
+    await denied.close();
+  });
+  check('地名搜尋結果不會被當成 HTML', async () => {
+    const bad = '<img src=x onerror="window.pwned=1">';
+    await ctx.route('https://geocoding-api.open-meteo.com/**', r => json(r, { results: [{ name: bad, country: bad, latitude: 1, longitude: 2 }] }));
+    await page.click('#location-bar ~ button.btn-add-loc');
+    await page.fill('#search-input', 'x'); await page.press('#search-input', 'Enter');
+    await page.waitForSelector('#search-results > div');
+    assert.strictEqual(await page.$$eval('#search-results img', x => x.length), 0);
+    assert.ok((await text('#search-results')).includes(bad));
+    await page.click('#ui-cancel');
+  });
+  check('離線：網站與 API 都斷時，仍能重新開啟並顯示快取', async () => {
+    await page.evaluate(() => navigator.serviceWorker.ready);
     apiDown = true;
+    srv.closeAllConnections(); srv.close();      // 只剩 Service Worker 的快取
     const p2 = await ctx.newPage(); p2.on('pageerror', e => errors.push(e.message));
     await p2.goto(base);
     await p2.waitForFunction(() => document.getElementById('stale-note').innerText.length > 0, null, { timeout: 40000 });
@@ -147,6 +170,6 @@ function mockPrevRuns(u) {
     try { await fn(); console.log('ok   -', name); } catch (e) { failed++; console.log('FAIL -', name, '\n      ', String(e.message).split('\n')[0]); }
   }
   if (errors.length) { failed++; console.log('FAIL - 頁面錯誤:', errors); }
-  await browser.close(); srv.close();
+  await browser.close();
   process.exit(failed ? 1 : 0);
 })();

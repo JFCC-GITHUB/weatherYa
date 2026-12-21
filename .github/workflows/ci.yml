@@ -17,5 +17,9 @@ jobs:
         run: |
           npm run build:css
           git diff --exit-code tailwind.css
+      - name: Committed vendor/ must match the pinned packages
+        run: |
+          npm run build:vendor
+          test -z "$(git status --porcelain vendor)"
       - run: npx playwright install --with-deps chromium
       - run: npm test
