@@ -41,6 +41,9 @@
 - **分頁切換**：下方的「概覽／模式／14日」分頁列固定在頁面頂部，點選即可只顯示該分頁的內容，選擇會被記住。
 - **區塊收合**：詳細資訊、12 小時、8 天、模式比較、WeatherNext 2、14 日預報都可點標題收合，狀態會被記住。
 - **深色模式**：右上角按鈕切換；首次使用時跟隨系統設定。
+- **天空背景**：用 three.js 畫的低解析度像素天空，跟著目前天氣變化：晴天太陽、陰天與霧飄雲、下雨雨滴（雷雨同樣顯示雨滴，不閃光）、下雪雪花；日落後太陽換成月亮和星星。載入失敗或裝置不支援 WebGL2 時維持原本的純色背景。
+  - **省電**：約 12fps、以 1/4 解析度繪製；頁面在背景、捲到下方或開啟視窗時暫停。
+  - **自動停止動畫**：系統開啟「減少動態效果」或低耗電模式時，停在符合目前天氣的靜止畫面。
 - **離線顯示**：網路失敗時改用上一次成功取得的資料，並標示資料時間（僅保存最近一個地點的主要預報）。
 - **正確的當地時間**：所有時間都以「該地點的當地時間」計算，在其他時區查詢（例如人在台灣查倫敦）時，目前天氣與 12 小時圖不會錯位。
 - **行動裝置友善**：可縮放頁面；觸控裝置上地點的刪除鈕常駐顯示；最小文字 10px。
@@ -65,14 +68,16 @@
 | `sw.js` | Service Worker，採用網路優先、離線時退回快取的策略；跨網域 API 請求不攔截 |
 | `tailwind.css` / `tailwind.input.css` | 預先編譯的樣式與其輸入檔 |
 | `tests/smoke.js` | 自動化冒煙測試 |
-| `vendor/` | Chart.js、datalabels、Leaflet（由 `npm run build:vendor` 從固定版本複製，Service Worker 會快取） |
+| `three.entry.js` | 天空背景用到的 three.js 類別清單，打包成 `vendor/three.min.js` |
+| `vendor/` | Chart.js、datalabels、Leaflet、three.js（由 `npm run build:vendor` 從固定版本複製或打包，Service Worker 會快取） |
 | `LICENSE` | GNU Affero General Public License v3.0（AGPL-3.0） |
 
-前端函式庫與服務（Chart.js、datalabels、Leaflet 放在 `vendor/`；字型、地圖圖磚與 API 由外部服務提供）：
+前端函式庫與服務（Chart.js、datalabels、Leaflet、three.js 放在 `vendor/`；字型、地圖圖磚與 API 由外部服務提供）：
 
 - [Tailwind CSS](https://tailwindcss.com/)（樣式）
 - [Chart.js 4.4.1](https://www.chartjs.org/) 與 [chartjs-plugin-datalabels 2.2.0](https://chartjs-plugin-datalabels.netlify.app/)（圖表）
 - [Leaflet 1.9.4](https://leafletjs.com/)（地圖）
+- [three.js 0.188.0](https://threejs.org/)（天空背景，MIT 授權）
 - [Google Fonts](https://fonts.google.com/)：Inter、Noto Sans TC / JP
 - [Open-Meteo](https://open-meteo.com/) 預報、集合預報（WeatherNext 2）與地理編碼 API
 - [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api)（空氣品質）
@@ -91,7 +96,7 @@ npm run build:vendor  # 升級函式庫版本後，重新產生 vendor/
 npm test              # 冒煙測試（Playwright + 模擬 API）；首次需 npx playwright install chromium
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）每次推送與 PR 都會：重新編譯 CSS 並確認與提交的 `tailwind.css` 一致，然後執行冒煙測試。冒煙測試涵蓋時區、分頁、詳細資訊、°C/°F、深色模式、多語系、離線快取等。
+GitHub Actions（`.github/workflows/ci.yml`）每次推送與 PR 都會：重新編譯 CSS 並確認與提交的 `tailwind.css` 一致，然後執行冒煙測試。冒煙測試涵蓋時區、分頁、詳細資訊、°C/°F、深色模式、多語系、離線快取、天空背景等。
 
 ## 📦 本機執行
 
@@ -112,6 +117,7 @@ python3 -m http.server 8000
 - **定位失敗**：拒絕定位或逾時會顯示提示，並改用預設地點（新竹一帶）。
 
 - **GraphCast 已移除**：Open-Meteo 的 `gfs_graphcast025` 目前全球都沒有資料（回傳全為空值），因此不提供；若瀏覽器先前儲存了這個選項，會自動重設為 Auto。
+- **低耗電模式是推測的**：瀏覽器沒有提供低耗電模式的 API，程式每 30 秒量一次畫面更新率，低於約 40fps 就視為低耗電（iOS 低耗電模式會[降到 30fps](https://bugs.webkit.org/show_bug.cgi?id=215745)）。切換後最多約 30 秒生效；裝置長期忙碌時也可能停止動畫。
 - **準確度排行的限制**：WeatherNext 2 不在 Previous Runs API 內，所以不參與排名；Open-Meteo 的歷史預報資料並非每個模式都有。
 - **各模式預報天數不同**：部分模式（例如 ICON、UKMO、CMA）的預報範圍少於 8 天，比較圖後段可能沒有該條線。
 - **偶發的連線失敗**：Open-Meteo 偶爾回傳空內容，程式會自動重試；全部失敗時該區塊會顯示提示文字。
