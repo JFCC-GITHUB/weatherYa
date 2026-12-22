@@ -154,11 +154,25 @@
         html.dark #mini-map { border-color: #2A3650; }
         html.dark select { color: #E5E7EB; }
         html.dark .stat-card.bg-blue-600 { background-color: #1D4ED8; }
+        /* ---- 天空背景：three.js 載入成功才加上 body.sky-on，失敗時維持原本的純色背景 ---- */
+        #sky { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; z-index: -1; pointer-events: none; image-rendering: pixelated; display: none; }
+        .sky-on #sky { display: block; }
+        /* 直接疊在天空上的文字統一用墨色，亮天空深字、暗天空淺字，確保對比 */
+        .sky-ink select { color: #1C1C1E; }
+        /* 光暈把貼在字旁的星星、雪花、雨滴蓋掉，避免數字被看錯 */
+        .sky-on .sky-ink { text-shadow: 0 0 3px #DBE4EC, 0 0 3px #DBE4EC; }
+        .sky-on.sky-dark .sky-ink { text-shadow: 0 0 3px #0F172A, 0 0 3px #0F172A, 0 0 5px #0F172A, 0 0 5px #0F172A; }
+        .sky-on .sky-ink :is(select, #actual-model-badge) { text-shadow: none; }
+        .sky-on .sky-ink, .sky-on .sky-ink :not(select, option, #actual-model-badge) { color: #0F172A; }
+        .sky-on.sky-dark .sky-ink, .sky-on.sky-dark .sky-ink :not(select, option, #actual-model-badge) { color: #F8FAFC; }
+        .sky-on section[data-sec] { background: rgba(255, 255, 255, .94); border-radius: 24px; padding: 16px 12px; margin-left: -12px; margin-right: -12px; }
+        html.dark .sky-on section[data-sec] { background: rgba(11, 17, 32, .94); }
     </style>
     <!-- 必須在自訂 <style> 之後載入，工具類別（如 border-none）才能覆蓋 .stat-card 等自訂樣式，與原本 CDN 的行為一致 -->
     <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
+    <canvas id="sky" aria-hidden="true"></canvas>
 
     <div id="loader" class="loader-screen">
         <div class="w-12 h-12 border-4 border-slate-100 border-t-blue-600 rounded-full animate-spin"></div>
@@ -215,7 +229,7 @@
 
     <main class="max-w-md mx-auto px-5 py-8 space-y-10">
         <header class="flex justify-between items-start gap-3">
-            <div>
+            <div class="sky-ink">
                 <h1 class="text-2xl sm:text-3xl font-black tracking-tighter text-blue-600 whitespace-nowrap">WeatherYa</h1>
                 <p id="ui-date" class="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">---</p>
                 <p id="ui-updated" class="text-[11px] font-bold text-slate-400"></p>
@@ -234,10 +248,10 @@
             <button onclick="toggleSettings(true)" class="btn-add-loc" aria-label="settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
         </div>
 
-        <p id="stale-note" class="text-[11px] font-black text-amber-600"></p>
-        <p id="geo-note" role="status" class="text-[11px] font-black text-amber-600"></p>
+        <p id="stale-note" class="sky-ink text-[11px] font-black text-amber-600"></p>
+        <p id="geo-note" role="status" class="sky-ink text-[11px] font-black text-amber-600"></p>
         <section class="flex justify-between items-center gap-4">
-            <div class="flex-grow min-w-0">
+            <div class="sky-ink flex-grow min-w-0">
                 <div class="flex items-center gap-2 mb-2">
                     <span id="actual-model-badge" class="text-[11px] font-black bg-slate-900 text-white px-2 py-0.5 rounded-md uppercase">---</span>
                     <select id="model-select" onchange="manualModelChange(this.value)" class="bg-slate-100 text-[11px] font-black px-2 py-0.5 rounded-md uppercase outline-none border-none">
@@ -269,7 +283,7 @@
             </div>
         </section>
 
-        <p id="daily-summary" class="text-sm font-black text-slate-700 leading-snug -mt-4"></p>
+        <p id="daily-summary" class="sky-ink text-sm font-black text-slate-700 leading-snug -mt-4"></p>
 
         <section class="grid grid-cols-2 gap-3">
             <div class="stat-card bg-[#F9F9FB]">
@@ -632,6 +646,7 @@
             try { localStorage.setItem('wy_v6_theme', dark ? 'dark' : 'light'); } catch (e) {}
             // 只更新圖表顏色，不重新請求 API
             Object.values(STATE.charts).forEach(c => { try { c && c.update(); } catch (e) {} });
+            drawSky();
         }
 
         // 成功的回應快取 10 分鐘：切換語言、單位、主題時不必重複請求，也節省 API 額度
@@ -715,7 +730,10 @@
 
                 // 天氣文字與日夜圖示
                 const nowCode = h.weathercode?.[nowIdx];
-                document.getElementById('curr-wx').innerText = `${getEmoji(nowCode, isDayAt(h.time[nowIdx] || ''))} ${wxText(nowCode)}`;
+                // 用當地「此刻」而非整點判斷日夜，日落後才會馬上換成月亮
+                const isDay = isDayAt(new Date(Date.now() + (raw.utc_offset_seconds ?? 0) * 1000).toISOString().slice(0, 16));
+                document.getElementById('curr-wx').innerText = `${getEmoji(nowCode, isDay)} ${wxText(nowCode)}`;
+                setSky(wxGroup(nowCode), isDay);
                 document.getElementById('yest-wx').innerText = wxText(d.weathercode?.[1]);
                 document.getElementById('today-wx').innerText = wxText(d.weathercode?.[2]);
 
@@ -1196,6 +1214,153 @@
                 el.appendChild(head); el.appendChild(val); el.appendChild(sub);
                 grid.appendChild(el);
             });
+        }
+
+        // ---------- 天空背景（three.js，低解析度放大） ----------
+        const SKY_PX = 4, SKY_MS = 80;   // 每個點 4×4 CSS px、約 12fps：復古感，也省電
+        const SKY = { T: null, renderer: null, scene: null, camera: null, step: null, wx: 'clear', isDay: true, timer: 0, lowPower: true, size: '' };
+        const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+        let skyLoading = null;
+
+        async function setSky(wx, isDay) {
+            SKY.wx = wx; SKY.isDay = isDay;
+            try { await (skyLoading ||= initSky()); } catch (e) { console.warn('sky background disabled', e); return; }
+            drawSky();
+        }
+
+        async function initSky() {
+            const T = await import('./vendor/three.min.js');
+            const canvas = document.getElementById('sky');
+            SKY.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
+            SKY.T = T;
+            document.body.classList.add('sky-on');
+            canvas.addEventListener('webglcontextrestored', renderSky);
+            window.addEventListener('resize', () => { if (SKY.size !== canvas.clientWidth + 'x' + canvas.clientHeight) drawSky(); });
+            REDUCED_MOTION.addEventListener('change', updateSkyMotion);
+            document.addEventListener('visibilitychange', () => { updateSkyMotion(); probeLowPower(); });
+            setInterval(probeLowPower, 30000);
+            probeLowPower();
+        }
+
+        // 瀏覽器沒有「低耗電模式」API，但 iOS（與 Chrome 省電模式）會把 requestAnimationFrame 降到 30fps，量間隔即可判斷
+        // shortcut: 裝置忙到長期低於 40fps 也會被當成低耗電而停動畫，等瀏覽器提供正式 API 再換掉
+        async function probeLowPower() {
+            if (document.hidden || REDUCED_MOTION.matches) return;
+            const ts = [];
+            await new Promise(done => {
+                const f = now => { ts.push(now); if (ts.length < 16) requestAnimationFrame(f); else done(); };
+                requestAnimationFrame(f);
+            });
+            const gaps = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b);
+            SKY.lowPower = gaps[7] > 25;
+            updateSkyMotion();
+        }
+
+        // 不能動的時候停在最後一格，畫面仍符合目前天氣
+        function updateSkyMotion() {
+            clearInterval(SKY.timer);
+            SKY.timer = document.hidden || SKY.lowPower || REDUCED_MOTION.matches ? 0 : setInterval(() => {
+                if (window.scrollY > window.innerHeight || modalOpen()) return;   // 天空幾乎被遮住時不畫
+                SKY.step(); renderSky();
+            }, SKY_MS);
+        }
+
+        function renderSky() { SKY.renderer.render(SKY.scene, SKY.camera); }
+
+        // 依天氣、日夜與深淺色主題重建場景；座標單位就是低解析度的像素，原點在左下
+        function drawSky() {
+            if (!SKY.renderer) return;
+            const { T, wx, isDay } = SKY, canvas = SKY.renderer.domElement;
+            SKY.size = canvas.clientWidth + 'x' + canvas.clientHeight;
+            const W = Math.ceil(canvas.clientWidth / SKY_PX), H = Math.ceil(canvas.clientHeight / SKY_PX);
+            const rain = ['drizzle', 'rain', 'showers', 'thunder'].includes(wx), snow = ['snow', 'snow_showers'].includes(wx);
+            const fair = ['clear', 'mostly_clear', 'partly'].includes(wx), dark = !isDay || isDark();
+            document.body.classList.toggle('sky-dark', dark);
+
+            SKY.scene?.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); });
+            SKY.renderer.setSize(W, H, false);
+            SKY.camera = new T.OrthographicCamera(0, W, H, 0, -10, 10);
+            const scene = SKY.scene = new T.Scene(), steps = [];
+            const rand = (a, b) => a + Math.random() * (b - a);
+            const mesh = (geo, color, x, y, z, parent = scene) => {
+                const m = new T.Mesh(geo, new T.MeshBasicMaterial({ color })); m.position.set(x, y, z); parent.add(m); return m;
+            };
+            const points = (n, size, color) => {
+                const pos = new Float32Array(n * 3);
+                for (let i = 0; i < n; i++) { pos[i * 3] = rand(0, W); pos[i * 3 + 1] = rand(0, H); }
+                const p = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(pos, 3)), new T.PointsMaterial({ color, size, sizeAttenuation: false }));
+                p.frustumCulled = false; scene.add(p); return p;
+            };
+
+            // 天空：8 階色帶
+            const [low, high] = (fair ? (dark ? ['#2C4A86', '#0A1433'] : ['#D3F0FF', '#5DB8FF']) : (dark ? ['#36435A', '#161E30'] : ['#DBE4EC', '#9DB1C6'])).map(c => new T.Color(c).convertLinearToSRGB());
+            const bands = new Uint8Array([...Array(8)].flatMap((_, i) => [...low.clone().lerp(high, i / 7).toArray().map(v => Math.round(v * 255)), 255]));
+            const tex = new T.DataTexture(bands, 1, 8); tex.colorSpace = T.SRGBColorSpace; tex.needsUpdate = true;
+            const sky = mesh(new T.PlaneGeometry(W, H), '#FFFFFF', W / 2, H / 2, -9); sky.material.map = tex;
+
+            const cx = W / 2 + 12, cy = H - 66;   // 目前氣溫與小地圖之間的空位
+            if (fair && isDay) {
+                const sun = new T.Group(); sun.position.set(cx, cy, -6); scene.add(sun);
+                mesh(new T.CircleGeometry(9, 20), '#FFC21A', 0, 0, 0, sun);
+                for (let i = 0; i < 8; i++) {
+                    const a = i * Math.PI / 4;
+                    mesh(new T.PlaneGeometry(4, 2), '#FF9F0A', Math.cos(a) * 13, Math.sin(a) * 13, 0, sun).rotation.z = a;
+                }
+                steps.push(() => { sun.rotation.z -= 0.01; });
+            }
+            if (fair && !isDay) {
+                const stars = [points(35, 1, '#FFFFFF'), points(35, 1, '#9FB6E8')];
+                stars.forEach(s => { s.position.z = -8; });
+                let n = 0;
+                steps.push(() => { n++; stars[1].material.color.set(n % 24 < 12 ? '#9FB6E8' : '#4A62A0'); });
+                mesh(new T.CircleGeometry(10, 24), '#F6EFC8', cx, cy, -6);
+                [[-3, 3, 2.5], [4, 0, 2], [-1, -5, 1.6]].forEach(([x, y, r]) => mesh(new T.CircleGeometry(r, 10), '#D6CC9A', cx + x, cy + y, -5));
+            }
+
+            const cloudN = { clear: 0, mostly_clear: 2, partly: 4 }[wx] ?? 9;
+            const cloudColors = fair ? (dark ? ['#3B4F80'] : ['#FFFFFF']) : (dark ? ['#46546E', '#3C4960'] : ['#F4F7FA', '#C6D1DC']);
+            for (let i = 0; i < cloudN; i++) {
+                const g = new T.Group(), k = rand(0.8, 1.4), v = rand(0.06, 0.16);
+                g.position.set((i + rand(0, 0.8)) * W / cloudN, H - rand(8, Math.min(H, 90)), -4 + i * 0.1); scene.add(g);
+                [[-8, 0, 5], [0, 3, 7], [8, 1, 5], [14, -1, 3]].forEach(([x, y, r]) => mesh(new T.CircleGeometry(r * k, 12), cloudColors[i % cloudColors.length], x * k, y * k, 0, g));
+                steps.push(() => { g.position.x += v; if (g.position.x > W + 26) g.position.x = -26; });
+            }
+
+            if (rain) {
+                const n = Math.round(W * H / (wx === 'drizzle' ? 400 : 160)), len = wx === 'drizzle' ? 3 : 6;
+                const pos = new Float32Array(n * 6);
+                for (let i = 0; i < n * 6; i += 6) {
+                    pos[i] = rand(0, W + 20); pos[i + 1] = rand(0, H); pos[i + 3] = pos[i] + len / 4; pos[i + 4] = pos[i + 1] + len;
+                }
+                const attr = new T.BufferAttribute(pos, 3);
+                const drops = new T.LineSegments(new T.BufferGeometry().setAttribute('position', attr), new T.LineBasicMaterial({ color: dark ? '#7FA8E0' : '#3F74B5' }));
+                drops.frustumCulled = false; scene.add(drops);
+                steps.push(() => {
+                    for (let i = 0; i < n * 6; i += 6) {
+                        if (pos[i + 4] < 0) { pos[i] = rand(0, W + 20); pos[i + 1] = H; } else { pos[i] -= 1.5; pos[i + 1] -= 6; }
+                        pos[i + 3] = pos[i] + len / 4; pos[i + 4] = pos[i + 1] + len;
+                    }
+                    attr.needsUpdate = true;
+                });
+            }
+            if (snow) {
+                const flakes = [points(Math.round(W * H / 350), 1, '#FFFFFF'), points(Math.round(W * H / 350), 2, '#FFFFFF')];
+                let n = 0;
+                steps.push(() => {
+                    n++;
+                    flakes.forEach((f, k) => {
+                        const a = f.geometry.attributes.position;
+                        for (let i = 0; i < a.count; i++) {
+                            const y = a.getY(i) - 0.5 - k * 0.4;
+                            a.setXY(i, (a.getX(i) + Math.sin(n / 12 + i) * 0.3 + W) % W, y < 0 ? H : y);
+                        }
+                        a.needsUpdate = true;
+                    });
+                });
+            }
+
+            SKY.step = () => steps.forEach(f => f());
+            renderSky();
         }
 
         // ---------- 雨雲雷達（RainViewer） ----------

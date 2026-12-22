@@ -5,7 +5,7 @@
  *       跨網域請求（天氣 API、CDN、地圖）不攔截，直接交給瀏覽器。
  */
 
-const CACHE_NAME = 'retroweather-pro-v4';
+const CACHE_NAME = 'retroweather-pro-v5';
 const ASSETS_TO_CACHE = [
   'RetroWeather.html',
   'manifest.json',
@@ -15,6 +15,7 @@ const ASSETS_TO_CACHE = [
   'vendor/chartjs-plugin-datalabels.min.js',
   'vendor/leaflet.js',
   'vendor/leaflet.css',
+  'vendor/three.min.js',
   'vendor/images/marker-icon.png',
   'vendor/images/marker-icon-2x.png',
   'vendor/images/marker-shadow.png'

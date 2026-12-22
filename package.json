@@ -4,13 +4,15 @@
   "scripts": {
     "build:css": "tailwindcss -i tailwind.input.css -o tailwind.css --content ./RetroWeather.html --minify",
     "test": "node tests/smoke.js",
-    "build:vendor": "mkdir -p vendor/images && cp node_modules/chart.js/dist/chart.umd.js node_modules/chartjs-plugin-datalabels/dist/chartjs-plugin-datalabels.min.js node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css vendor/ && cp node_modules/leaflet/dist/images/* vendor/images/"
+    "build:vendor": "mkdir -p vendor/images && cp node_modules/chart.js/dist/chart.umd.js node_modules/chartjs-plugin-datalabels/dist/chartjs-plugin-datalabels.min.js node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css vendor/ && cp node_modules/leaflet/dist/images/* vendor/images/ && esbuild three.entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=vendor/three.min.js"
   },
   "devDependencies": {
     "chart.js": "4.4.1",
     "chartjs-plugin-datalabels": "2.2.0",
+    "esbuild": "0.28.2",
     "leaflet": "1.9.4",
     "playwright": "1.63.0",
-    "tailwindcss": "3.4.19"
+    "tailwindcss": "3.4.19",
+    "three": "0.188.0"
   }
 }

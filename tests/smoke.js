@@ -51,7 +51,7 @@ function mockPrevRuns(u) {
 
 (async () => {
   const srv = await serve(), base = `http://localhost:${srv.address().port}/RetroWeather.html`;
-  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
   // 裝置時區故意設成紐約、資料是台北當地時間：驗證頁面不依賴瀏覽器時區
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York', geolocation: { latitude: 24.83, longitude: 121.01 }, permissions: ['geolocation'] });
   let apiDown = false, mainHits = 0;
@@ -126,6 +126,31 @@ function mockPrevRuns(u) {
     await page.click('#theme-btn'); assert.ok(await page.evaluate(() => document.documentElement.classList.contains('dark')));
     await page.click('#theme-btn');
   });
+  check('天空背景：各種天氣日夜都畫得出來，且動畫會改變畫面', async () => {
+    await page.waitForFunction(() => document.body.classList.contains('sky-on') && SKY.scene, null, { timeout: 20000 });
+    const shots = await page.evaluate(async () => {
+      SKY.lowPower = true; updateSkyMotion();   // 停掉計時器，由測試自己走格
+      const out = [], snap = () => { renderSky(); return SKY.renderer.domElement.toDataURL(); };
+      for (const [wx, day] of [['clear', true], ['overcast', true], ['rain', true], ['snow', true], ['clear', false], ['rain', false]]) {
+        await setSky(wx, day);
+        const a = snap(); for (let i = 0; i < 15; i++) SKY.step();
+        out.push({ wx, day, a, moved: a !== snap(), dark: document.body.classList.contains('sky-dark') });
+      }
+      return out;
+    });
+    assert.strictEqual(new Set(shots.map(s => s.a)).size, shots.length);
+    for (const s of shots) { assert.ok(s.moved, `${s.wx} 沒有動`); assert.strictEqual(s.dark, !s.day); }
+    const [w, cw] = await page.$eval('#sky', c => [c.width, c.clientWidth]); assert.strictEqual(w, Math.ceil(cw / 4));
+  });
+  check('天空背景：低耗電（rAF 30fps）與減少動態效果時停止動畫，恢復後重新開始', async () => {
+    const probe = ms => page.evaluate(async ms => { window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), ms); await probeLowPower(); return !!SKY.timer; }, ms);
+    const running = () => page.evaluate(() => !!SKY.timer);
+    assert.strictEqual(await probe(10), true);
+    assert.strictEqual(await probe(34), false);
+    assert.strictEqual(await probe(10), true);
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await page.waitForTimeout(200); assert.strictEqual(await running(), false);
+    await page.emulateMedia({ reducedMotion: null }); await page.waitForTimeout(200); assert.strictEqual(await running(), true);
+  });
   check('切換語言後分頁名稱更新', async () => {
     await page.click('#btn-en'); await page.waitForTimeout(500);
     assert.strictEqual((await page.$$eval('#tabbar button', x => x.map(e => e.innerText))).join('/'), 'Overview/Models/14 Days');
@@ -150,7 +175,7 @@ function mockPrevRuns(u) {
     await ctx.route('https://geocoding-api.open-meteo.com/**', r => json(r, { results: [{ name: bad, country: bad, latitude: 1, longitude: 2 }] }));
     await page.click('#location-bar ~ button.btn-add-loc');
     await page.fill('#search-input', 'x'); await page.press('#search-input', 'Enter');
-    await page.waitForSelector('#search-results > div');
+    await page.waitForSelector('#search-results > .bg-slate-50');
     assert.strictEqual(await page.$$eval('#search-results img', x => x.length), 0);
     assert.ok((await text('#search-results')).includes(bad));
     await page.click('#ui-cancel');
@@ -162,7 +187,8 @@ function mockPrevRuns(u) {
     const p2 = await ctx.newPage(); p2.on('pageerror', e => errors.push(e.message));
     await p2.goto(base);
     await p2.waitForFunction(() => document.getElementById('stale-note').innerText.length > 0, null, { timeout: 40000 });
-    assert.ok((await p2.textContent('#curr-temp')).trim() !== '--'); await p2.close();
+    assert.ok((await p2.textContent('#curr-temp')).trim() !== '--');
+    await p2.waitForFunction(() => document.body.classList.contains('sky-on'), null, { timeout: 20000 }); await p2.close();
   });
 
   let failed = 0;
