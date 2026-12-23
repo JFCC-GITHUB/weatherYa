@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i tailwind.input.css -o tailwind.css --content ./RetroWeather.html --minify",
-    "test": "node tests/smoke.js",
+    "test": "node tests/log-accuracy.js && node tests/smoke.js",
     "build:vendor": "mkdir -p vendor/images && cp node_modules/chart.js/dist/chart.umd.js node_modules/chartjs-plugin-datalabels/dist/chartjs-plugin-datalabels.min.js node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css vendor/ && cp node_modules/leaflet/dist/images/* vendor/images/ && esbuild three.entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=vendor/three.min.js"
   },
   "devDependencies": {

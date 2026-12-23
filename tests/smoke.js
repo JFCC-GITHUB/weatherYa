@@ -4,10 +4,12 @@ const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const assert = require('assert');
 const ROOT = path.join(__dirname, '..');
+// 固定時間：模擬資料、瀏覽器與預期值用同一刻，測試跨整點也不會失敗。可用環境變數指定。
+const NOW = Number(process.env.SMOKE_NOW) || Date.now();
 const OFF=8*3600e3;
 const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
-function tpeMidnight(daysBack){const t=new Date(Date.now()+OFF);return new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-daysBack));}
+function tpeMidnight(daysBack){const t=new Date(NOW+OFF);return new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth(),t.getUTCDate()-daysBack));}
 function mockForecast(u){
   const hourly=u.searchParams.get('hourly'); const past=+(u.searchParams.get('past_days')||0); const fd=+(u.searchParams.get('forecast_days')||7);
   const n=past+fd, start=tpeMidnight(past);
@@ -35,7 +37,7 @@ function serve() {
   });
 }
 function mockDetails() {
-  const t = new Date(Date.now() + OFF), start = tpeMidnight(0), days = [0, 1].map(i => dkey(new Date(start.getTime() + i * 864e5)));
+  const t = new Date(NOW + OFF), start = tpeMidnight(0), days = [0, 1].map(i => dkey(new Date(start.getTime() + i * 864e5)));
   const ht = [], pp = [];
   for (let i = 0; i < 48; i++) { const d = new Date(start.getTime() + i * 36e5); ht.push(`${dkey(d)}T${pad(d.getUTCHours())}:00`); pp.push(i % 10 * 8); }
   return { current: { time: `${dkey(t)}T${pad(t.getUTCHours())}:15`, relative_humidity_2m: 72, uv_index: 6.4 }, hourly: { time: ht, precipitation_probability: pp },
@@ -54,6 +56,7 @@ function mockPrevRuns(u) {
   const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
   // 裝置時區故意設成紐約、資料是台北當地時間：驗證頁面不依賴瀏覽器時區
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, timezoneId: 'America/New_York', geolocation: { latitude: 24.83, longitude: 121.01 }, permissions: ['geolocation'] });
+  await ctx.clock.setFixedTime(NOW);
   let apiDown = false, mainHits = 0;
   const json = (r, o) => r.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
   await ctx.route('https://api.open-meteo.com/**', r => {
@@ -81,7 +84,7 @@ function mockPrevRuns(u) {
   const check = (name, fn) => checks.push([name, fn]);
 
   check('時區：目前溫度與 12 小時起點用地點當地時間', async () => {
-    const hr = new Date(Date.now() + OFF).getUTCHours();
+    const hr = new Date(NOW + OFF).getUTCHours();
     assert.strictEqual(await text('#curr-temp'), String(Math.round(10 + (48 + hr) % 97 / 10)));
     assert.strictEqual(await page.evaluate(() => STATE.charts.h.data.labels[0]), hr + ':00');
   });
@@ -113,7 +116,7 @@ function mockPrevRuns(u) {
   });
   check('°F 切換不重新請求 API；切回 °C', async () => {
     // 頁面是由「原始 °C」換算再四捨五入，所以預期值也要由原始值算，不能由已四捨五入的 °C 算
-    const hr = new Date(Date.now() + OFF).getUTCHours(), raw = 10 + (48 + hr) % 97 / 10, before = mainHits;
+    const hr = new Date(NOW + OFF).getUTCHours(), raw = 10 + (48 + hr) % 97 / 10, before = mainHits;
     await page.click('button[aria-label=settings]');
     try {
       await page.click('#unit-btn-F'); await page.waitForTimeout(800);
@@ -181,6 +184,15 @@ function mockPrevRuns(u) {
     const at = p => page.evaluate(p => { STATE.rain12 = 0; renderDetails({ current: { time: '2026-01-01T10:00' }, hourly: { time: ['2026-01-01T10:00'], precipitation_probability: [p] } }, null); }, p);
     await at(49); assert.strictEqual(await tip(), '');
     await at(50); assert.ok((await tip()).includes('帶傘'));
+  });
+  check('穿搭提醒：分級與溫差門檻', async () => {
+    const at = (a, b) => page.evaluate(([a, b]) => outfit(a, b), [a, b]);
+    assert.ok((await at(30, 25)).includes('防曬'));
+    assert.ok((await at(29.9, 25)).includes('短袖即可'));
+    assert.ok((await at(18, 11)).includes('薄長袖') && !(await at(18, 11)).includes('溫差'));
+    assert.ok((await at(11.9, 3.9)).includes('厚外套') && (await at(11.9, 3.9)).includes('溫差'));
+    assert.strictEqual(await at(null, 3), '');
+    assert.ok((await text('#outfit')).length > 2);
   });
   check('定位失敗時顯示提示，切到固定地點就消失', async () => {
     const denied = await browser.newContext();   // 沒給 geolocation 權限

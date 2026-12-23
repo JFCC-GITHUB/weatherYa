@@ -286,6 +286,7 @@
         <div>
             <p id="daily-summary" class="sky-ink text-sm font-black text-slate-700 leading-snug"></p>
             <p id="umbrella" class="sky-ink text-sm font-black text-blue-600 mt-1"></p>
+            <p id="outfit" class="sky-ink text-sm font-black text-slate-700 mt-1"></p>
         </div>
 
         <section class="grid grid-cols-2 gap-3">
@@ -411,7 +412,7 @@
                 ens_rain: "降雨機率 (%)：64 組模擬中預測降雨 ≥1mm 的比例",
                 ens_fail: "集合預報暫時無法取得", ens_prob: "降雨機率",
                 sum_warmer: "今天比昨天高 {d}°", sum_cooler: "今天比昨天低 {d}°", sum_same: "今天和昨天差不多", sum_join: "，",
-                sum_rain: "未來 12 小時約 {mm} mm 降雨", sum_dry: "未來 12 小時沒有明顯降雨", umbrella: "☂️ 記得帶傘",
+                sum_rain: "未來 12 小時約 {mm} mm 降雨", sum_dry: "未來 12 小時沒有明顯降雨", umbrella: "☂️ 記得帶傘", wear_hot: "👕 短袖透氣衣物，注意防曬補水", wear_warm: "👕 短袖即可", wear_mild: "👔 薄長袖", wear_cool: "🧥 加件外套", wear_cold: "🧣 厚外套保暖", wear_gap: "；早晚溫差大，多帶一件",
                 h12_note: "灰色虛線＝昨天同一時段", stale_note: "離線中：顯示 {t} 的資料",
                 wx_clear: "晴", wx_mostly_clear: "大致晴朗", wx_partly: "多雲時晴", wx_overcast: "陰", wx_fog: "霧", wx_drizzle: "毛毛雨", wx_rain: "雨", wx_snow: "雪", wx_showers: "陣雨", wx_snow_showers: "陣雪", wx_thunder: "雷雨",
                 det: "詳細資訊", det_humidity: "濕度", det_uv: "紫外線", det_prob: "降雨機率", det_sunrise: "日出", det_sunset: "日落", det_aqi: "空氣品質",
@@ -440,7 +441,7 @@
                 ens_rain: "Rain probability (%): share of the 64 runs predicting ≥1mm",
                 ens_fail: "Ensemble unavailable right now", ens_prob: "Rain prob.",
                 sum_warmer: "{d}° warmer than yesterday", sum_cooler: "{d}° cooler than yesterday", sum_same: "About the same as yesterday", sum_join: ", ",
-                sum_rain: "about {mm} mm of rain in the next 12 hours", sum_dry: "no significant rain in the next 12 hours", umbrella: "☂️ Take an umbrella",
+                sum_rain: "about {mm} mm of rain in the next 12 hours", sum_dry: "no significant rain in the next 12 hours", umbrella: "☂️ Take an umbrella", wear_hot: "👕 Light clothes; sunscreen and water", wear_warm: "👕 Short sleeves", wear_mild: "👔 Light long sleeves", wear_cool: "🧥 Wear a jacket", wear_cold: "🧣 Warm coat", wear_gap: "; big day-night swing, bring a layer",
                 h12_note: "Grey dashed = same hour yesterday", stale_note: "Offline: showing data from {t}",
                 wx_clear: "Clear", wx_mostly_clear: "Mostly clear", wx_partly: "Partly cloudy", wx_overcast: "Overcast", wx_fog: "Fog", wx_drizzle: "Drizzle", wx_rain: "Rain", wx_snow: "Snow", wx_showers: "Showers", wx_snow_showers: "Snow showers", wx_thunder: "Thunderstorm",
                 det: "Details", det_humidity: "Humidity", det_uv: "UV index", det_prob: "Rain chance", det_sunrise: "Sunrise", det_sunset: "Sunset", det_aqi: "Air quality",
@@ -469,7 +470,7 @@
                 ens_rain: "降水確率 (%)：64 通り中 ≥1mm を予想した割合",
                 ens_fail: "アンサンブルを取得できません", ens_prob: "降水確率",
                 sum_warmer: "昨日より {d}° 高い", sum_cooler: "昨日より {d}° 低い", sum_same: "昨日とほぼ同じ", sum_join: "、",
-                sum_rain: "今後 12 時間に約 {mm} mm の雨", sum_dry: "今後 12 時間は目立った雨なし", umbrella: "☂️ 傘を忘れずに",
+                sum_rain: "今後 12 時間に約 {mm} mm の雨", sum_dry: "今後 12 時間は目立った雨なし", umbrella: "☂️ 傘を忘れずに", wear_hot: "👕 涼しい服装で、日焼けと水分に注意", wear_warm: "👕 半袖で大丈夫", wear_mild: "👔 薄手の長袖", wear_cool: "🧥 上着を一枚", wear_cold: "🧣 厚手のコートを", wear_gap: "（朝晩の寒暖差あり、羽織りものを）",
                 h12_note: "グレーの破線＝昨日の同時刻", stale_note: "オフライン：{t} のデータを表示",
                 wx_clear: "快晴", wx_mostly_clear: "おおむね晴れ", wx_partly: "晴れ時々曇り", wx_overcast: "曇り", wx_fog: "霧", wx_drizzle: "霧雨", wx_rain: "雨", wx_snow: "雪", wx_showers: "にわか雨", wx_snow_showers: "にわか雪", wx_thunder: "雷雨",
                 det: "詳細情報", det_humidity: "湿度", det_uv: "紫外線", det_prob: "降水確率", det_sunrise: "日の出", det_sunset: "日の入り", det_aqi: "大気質",
@@ -745,6 +746,7 @@
                 const diffNum = Math.round(parseFloat(tDiff));
                 const diffTxt = diffNum > 0 ? t('sum_warmer').replace('{d}', diffNum) : (diffNum < 0 ? t('sum_cooler').replace('{d}', Math.abs(diffNum)) : t('sum_same'));
                 STATE.rain12 = rainNext12;
+                document.getElementById('outfit').innerText = outfit(d.apparent_temperature_max?.[2], d.apparent_temperature_min?.[2]);
                 const rainTxt = rainNext12 >= 1 ? t('sum_rain').replace('{mm}', rainNext12.toFixed(1)) : t('sum_dry');
                 document.getElementById('daily-summary').innerText = `${diffTxt}${t('sum_join')}${rainTxt}`;
 
@@ -1604,6 +1606,13 @@
                 refresh(); 
             }
             renderLocationBar();
+        }
+
+        // 穿搭：以今天體感最高溫（°C）分級，體感高低差 ≥8° 再提醒多帶一件
+        function outfit(max, min) {
+            if (max == null || min == null) return '';
+            const k = max >= 30 ? 'wear_hot' : max >= 24 ? 'wear_warm' : max >= 18 ? 'wear_mild' : max >= 12 ? 'wear_cool' : 'wear_cold';
+            return t(k) + (max - min >= 8 ? t('wear_gap') : '');
         }
 
         function showGeoNote() { document.getElementById('geo-note').innerText = STATE.geoFailed ? t('geo_fail') : ''; }
