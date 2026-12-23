@@ -71,7 +71,7 @@ function mockPrevRuns(u) {
   await ctx.route('https://air-quality-api.open-meteo.com/**', r => json(r, { current: { us_aqi: 58 } }));
   await ctx.route('https://nominatim.openstreetmap.org/**', r => json(r, { address: { city: 'Zhubei' } }));
   // CDN 全部擋掉：頁面必須只靠 repo 裡的函式庫運作
-  for (const pat of ['https://cdn.jsdelivr.net/**', 'https://unpkg.com/**', 'https://cdn.tailwindcss.com/**', 'https://api.rainviewer.com/**', '**/*basemaps.cartocdn.com/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
+  for (const pat of ['https://cdn.jsdelivr.net/**', 'https://unpkg.com/**', 'https://cdn.tailwindcss.com/**', 'https://api.rainviewer.com/**', 'https://tile.openstreetmap.org/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
 
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));

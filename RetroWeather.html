@@ -279,6 +279,7 @@
             <div class="relative flex-shrink-0">
                 <div id="mini-map"></div>
                 <button onclick="openRadar()" class="absolute inset-0 z-20 rounded-[20px]" aria-label="radar"></button>
+                <span class="absolute top-0 right-1 z-20 text-[10px] bg-white/85 text-slate-700 rounded pointer-events-none">© OSM</span>
                 <span id="ui-radar-lbl" class="absolute bottom-1 left-1 right-1 z-20 text-center text-[10px] font-black bg-white/85 text-slate-700 rounded-lg pointer-events-none">雷達</span>
             </div>
         </section>
@@ -1398,7 +1399,7 @@
             const { lat, lon } = STATE.coords;
             if (!RADAR.map) {
                 RADAR.map = L.map('radar-map', { zoomControl: true }).setView([lat, lon], 6);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO', maxZoom: 12 }).addTo(RADAR.map);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 12 }).addTo(RADAR.map);
                 RADAR.marker = L.marker([lat, lon]).addTo(RADAR.map);
             } else { RADAR.map.setView([lat, lon], 6); RADAR.marker.setLatLng([lat, lon]); }
             setTimeout(() => RADAR.map.invalidateSize(), 50);
@@ -1538,7 +1539,7 @@
         function updateMap(lat, lon) {
             if (!STATE.map) {
                 STATE.map = L.map('mini-map', { zoomControl: false, attributionControl: false, touchZoom: false, scrollWheelZoom: false, dragging: false }).setView([lat, lon], 9);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(STATE.map);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(STATE.map);
                 STATE.marker = L.marker([lat, lon]).addTo(STATE.map);
             } else {
                 STATE.map.setView([lat, lon], 9);
