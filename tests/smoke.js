@@ -89,7 +89,7 @@ function mockPrevRuns(u) {
     assert.strictEqual(await page.evaluate(() => STATE.charts.h.data.labels[0]), hr + ':00');
   });
   check('語言列四個按鈕都是單行', async () => {
-    const hs = await page.$$eval('#btn-zh,#btn-ja,#btn-en,#theme-btn', x => x.map(e => Math.round(e.getBoundingClientRect().height)));
+    const hs = await page.$$eval('#btn-zh,#btn-ja,#btn-en,#style-btn,#theme-btn', x => x.map(e => Math.round(e.getBoundingClientRect().height)));
     assert.ok(hs.every(h => h <= 36), 'heights ' + hs);
     assert.strictEqual(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
   });
@@ -148,6 +148,16 @@ function mockPrevRuns(u) {
     });
     assert.deepStrictEqual(r, { h: true, d: true, ch: true, cl: true, e: true, er: true });
     await page.click('#tabbar button[data-tab=ov]');
+  });
+  check('風格開關：預設像素，可切回平滑，重新載入後記住', async () => {
+    const look = p => p.evaluate(() => { const c = STATE.charts.d; return { px: isPixel(), pressed: document.getElementById('style-btn').getAttribute('aria-pressed'), radius: getComputedStyle(document.querySelector('.stat-card')).borderRadius, tension: c.getDatasetMeta(1).dataset.options.tension, bar: c.getDatasetMeta(0).data[0].options.borderRadius }; });
+    const pixel = { px: true, pressed: 'true', radius: '0px', tension: 0, bar: 0 }, smooth = { px: false, pressed: 'false', radius: '24px', tension: 0.4, bar: 4 };
+    assert.deepStrictEqual(await look(page), pixel);
+    await page.click('#style-btn'); assert.deepStrictEqual(await look(page), smooth);
+    const p2 = await ctx.newPage(); p2.on('pageerror', e => errors.push(e.message)); await p2.goto(base);
+    await p2.waitForFunction(() => STATE.charts.d, null, { timeout: 20000 });
+    assert.deepStrictEqual(await look(p2), smooth); await p2.close();
+    await page.click('#style-btn'); assert.deepStrictEqual(await look(page), pixel);
   });
   check('天空背景：各種天氣日夜都畫得出來，且動畫會改變畫面', async () => {
     await page.waitForFunction(() => document.body.classList.contains('sky-on') && SKY.scene, null, { timeout: 20000 });
