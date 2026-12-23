@@ -1351,6 +1351,25 @@
                     attr.needsUpdate = true;
                 });
             }
+            if (wx === 'thunder') {
+                const flash = mesh(new T.PlaneGeometry(W, H), '#E8EEFF', W / 2, H / 2, -8);
+                flash.material.transparent = true; flash.material.opacity = 0;
+                const bolt = points(Math.round(H / 4), 2, dark ? '#FFF3B0' : '#FFD60A'), a = bolt.geometry.attributes.position;
+                bolt.name = 'bolt'; bolt.position.z = -5;
+                const reshape = () => {
+                    let x = rand(W * 0.45, W * 0.9), dir = -1;
+                    for (let i = 0; i < a.count; i++) { if (i % 7 === 6) { dir = -dir; x += dir * 3; } x += dir * rand(0.4, 1.4); a.setXY(i, x, H - 24 - i * 2); }
+                    a.needsUpdate = true;
+                };
+                reshape();   // 靜止畫面也看得到一道閃電
+                // 每 5～11 秒才一道，亮光淡且只漸暗不連閃，避免刺眼與光敏感問題
+                let n = 0, next = 60;
+                steps.push(() => {
+                    if (++n >= next) { n = 0; next = rand(60, 140); reshape(); }
+                    bolt.visible = n < 6;
+                    flash.material.opacity = Math.max(0, 0.25 - n * 0.05);
+                });
+            }
             if (snow) {
                 const flakes = [points(Math.round(W * H / 350), 1, '#FFFFFF'), points(Math.round(W * H / 350), 2, '#FFFFFF')];
                 let n = 0;
