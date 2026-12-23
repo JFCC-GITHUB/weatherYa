@@ -28,7 +28,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 function serve() {
   return new Promise(res => {
     const srv = http.createServer((q, r) => {
-      const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'RetroWeather.html' : decodeURIComponent(q.url.split('?')[0]));
+      const f = path.join(ROOT, q.url.split('?')[0] === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]));
       if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
       r.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream'); r.end(fs.readFileSync(f));
     }).listen(0, () => res(srv));
@@ -159,6 +159,21 @@ function mockPrevRuns(u) {
   check('Tailwind 編譯版樣式有生效', async () => {
     assert.ok(await page.evaluate(() => [...document.styleSheets].some(s => (s.href || '').endsWith('tailwind.css'))));
     assert.strictEqual(await page.$eval('.stat-card.bg-blue-600', e => getComputedStyle(e).borderTopWidth), '0px');
+  });
+  check('根網址轉到 RetroWeather.html，並保留參數', async () => {
+    const p = await ctx.newPage(); p.on('pageerror', e => errors.push(e.message));
+    await p.goto(base.replace('RetroWeather.html', '?a=1'));
+    await p.waitForURL(/RetroWeather\.html\?a=1$/); await p.close();
+  });
+  check('帶傘提醒：有雨才出現', async () => {
+    const tip = () => text('#umbrella');
+    await page.evaluate(() => { STATE.rain12 = 0; renderDetails(null, null); });
+    assert.strictEqual(await tip(), '');
+    await page.evaluate(() => { STATE.rain12 = 1.5; renderDetails(null, null); });
+    assert.ok((await tip()).includes('帶傘'));
+    const at = p => page.evaluate(p => { STATE.rain12 = 0; renderDetails({ current: { time: '2026-01-01T10:00' }, hourly: { time: ['2026-01-01T10:00'], precipitation_probability: [p] } }, null); }, p);
+    await at(49); assert.strictEqual(await tip(), '');
+    await at(50); assert.ok((await tip()).includes('帶傘'));
   });
   check('定位失敗時顯示提示，切到固定地點就消失', async () => {
     const denied = await browser.newContext();   // 沒給 geolocation 權限
