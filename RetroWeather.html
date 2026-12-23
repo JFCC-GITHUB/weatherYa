@@ -509,7 +509,54 @@
             lastFetch: 0
         };
 
-        Chart.register(ChartDataLabels);
+        // 像素風圖表：線畫成方格階梯、資料點畫成小方塊、長條畫成方格；數字仍用一般字型。
+        // 方格大小＝borderWidth，位置與長條高度都依實際數值，不做四捨五入
+        const pixelStyle = {
+            id: 'pixelStyle',
+            beforeDatasetDraw(chart, { index, meta }) {
+                const ds = chart.data.datasets[index], ctx = chart.ctx;
+                ctx.save();
+                if (meta.type === 'bar') {
+                    meta.data.forEach(b => {
+                        const cols = Math.max(1, Math.floor((b.width + 1) / 5)), x0 = Math.round(b.x - (cols * 5 - 1) / 2), h = b.base - b.y;
+                        ctx.fillStyle = ds.backgroundColor;
+                        for (let y = 0; y < h; y += 5) for (let c = 0; c < cols; c++) ctx.fillRect(x0 + c * 5, b.base - y, 4, -Math.min(4, h - y));
+                        ctx.fillStyle = ds.borderColor;
+                        if (h > 0) for (let c = 0; c < cols; c++) ctx.fillRect(x0 + c * 5, b.y, 4, 2);
+                    });
+                } else {
+                    const s = ds.borderWidth ?? 0, cell = v => Math.round(v / s - 0.5);
+                    let prev = null, k = 0;
+                    ctx.fillStyle = ds.borderColor;
+                    if (s) meta.data.forEach(p => {
+                        if (p.skip) { if (!ds.spanGaps) prev = null; return; }
+                        if (prev) {
+                            const x = cell(prev.x), y = cell(prev.y), dx = cell(p.x) - x, dy = cell(p.y) - y, n = Math.max(Math.abs(dx), Math.abs(dy));
+                            for (let i = 0; i < n; i++, k++) {
+                                if (ds.borderDash?.length && k % 4 > 1) continue;
+                                ctx.fillRect((x + Math.round(dx * i / n)) * s, (y + Math.round(dy * i / n)) * s, s, s);
+                            }
+                        }
+                        prev = p;
+                    });
+                    const d = ds.pointRadius * 2;
+                    if (d) meta.data.forEach((p, i) => {
+                        if (p.skip) return;
+                        const x = Math.round(p.x - d / 2), y = Math.round(p.y - d / 2), bg = ds.pointBackgroundColor;
+                        ctx.fillStyle = ds.borderColor; ctx.fillRect(x - 1, y - 1, d + 2, d + 2);
+                        if (bg) { ctx.fillStyle = typeof bg === 'function' ? bg({ dataIndex: i }) : bg; ctx.fillRect(x + 1, y + 1, d - 2, d - 2); }
+                    });
+                }
+                ctx.restore();
+                return false;   // 取代 Chart.js 預設的平滑線與長條
+            }
+        };
+        Chart.register(ChartDataLabels, pixelStyle);
+        Chart.defaults.color = '#8E8E93';
+        // 數字加底色描邊，疊在線或長條上也讀得清楚
+        Object.assign(Chart.defaults.plugins.datalabels, { textStrokeWidth: 3, textStrokeColor: () => isDark() ? '#0B1120' : '#FFFFFF' });
+        Chart.defaults.scale.grid.color = 'rgba(142, 142, 147, 0.5)';
+        Chart.defaults.scale.border.dash = [2, 4];
 
         function t(key, category = null) {
             const langData = I18N[STATE.lang];
@@ -821,10 +868,10 @@
                 data: {
                     labels,
                     datasets: [
-                        { type: 'bar', data: rainValues, backgroundColor: 'rgba(0, 122, 255, 0.4)', borderColor: '#007AFF', borderWidth: 1, yAxisID: 'yRain', borderRadius: 4, order: 2, barPercentage: 0.6 },
-                        { type: 'line', data: temps, borderColor: '#FF3B30', borderWidth: 3, tension: 0.4, yAxisID: 'y', pointRadius: 0, order: 1 },
-                        { type: 'line', data: feels, borderColor: '#FF9500', borderWidth: 2, borderDash: [4, 4], tension: 0.4, yAxisID: 'y', pointRadius: 0, order: 1 },
-                        { type: 'line', label: 'yesterday', data: prevTemps, borderColor: 'rgba(142, 142, 147, 0.8)', borderWidth: 2, borderDash: [6, 4], tension: 0.4, yAxisID: 'y', pointRadius: 0, order: 0, datalabels: { display: false } }
+                        { type: 'bar', data: rainValues, backgroundColor: 'rgba(0, 122, 255, 0.4)', borderColor: '#007AFF', borderWidth: 1, yAxisID: 'yRain', order: 2, barPercentage: 0.6 },
+                        { type: 'line', data: temps, borderColor: '#FF3B30', borderWidth: 3, yAxisID: 'y', pointRadius: 0, order: 1 },
+                        { type: 'line', data: feels, borderColor: '#FF9500', borderWidth: 2, borderDash: [4, 4], yAxisID: 'y', pointRadius: 0, order: 1 },
+                        { type: 'line', label: 'yesterday', data: prevTemps, borderColor: 'rgba(142, 142, 147, 0.8)', borderWidth: 2, borderDash: [6, 4], yAxisID: 'y', pointRadius: 0, order: 0, datalabels: { display: false } }
                     ]
                 },
                 plugins: [dayNightPlugin],
@@ -838,7 +885,9 @@
                             font: { size: 9, weight: '900' }, 
                             formatter: (v, ctx) => (ctx.dataset.type === 'bar' ? v.toFixed(1) : Math.round(v) + '°'),
                             color: (ctx) => (ctx.dataset.type === 'bar' ? '#007AFF' : inkColor()),
-                            align: 'top', offset: 2
+                            anchor: (ctx) => (ctx.dataset.type === 'bar' ? 'start' : 'center'), offset: 2,
+                            // 氣溫與體感：較高的標上方、較低的標下方，數字才不會互相重疊
+                            align: ({ datasetIndex: k, dataIndex: i }) => (k === 0 || (k === 1 ? temps[i] >= feels[i] : feels[i] > temps[i]) ? 'top' : 'bottom')
                         }
                     },
                     scales: { 
@@ -876,9 +925,9 @@
                 data: {
                     labels,
                     datasets: [
-                        { type: 'bar', data: rainActuals, backgroundColor: 'rgba(0, 122, 255, 0.3)', borderColor: '#007AFF', borderWidth: 1, yAxisID: 'yRain', borderRadius: 4, order: 2, barPercentage: 0.5 },
-                        { type: 'line', data: maxs, borderColor: '#FF3B30', borderWidth: 3, tension: 0.4, pointRadius: 4, pointBackgroundColor: (ctx) => ctx.dataIndex === 0 ? '#E5E7EB' : 'white', order: 1 },
-                        { type: 'line', data: mins, borderColor: '#007AFF', borderWidth: 3, tension: 0.4, pointRadius: 4, pointBackgroundColor: (ctx) => ctx.dataIndex === 0 ? '#E5E7EB' : 'white', order: 1 }
+                        { type: 'bar', data: rainActuals, backgroundColor: 'rgba(0, 122, 255, 0.3)', borderColor: '#007AFF', borderWidth: 1, yAxisID: 'yRain', order: 2, barPercentage: 0.5 },
+                        { type: 'line', data: maxs, borderColor: '#FF3B30', borderWidth: 3, pointRadius: 4, pointBackgroundColor: (ctx) => ctx.dataIndex === 0 ? '#E5E7EB' : 'white', order: 1 },
+                        { type: 'line', data: mins, borderColor: '#007AFF', borderWidth: 3, pointRadius: 4, pointBackgroundColor: (ctx) => ctx.dataIndex === 0 ? '#E5E7EB' : 'white', order: 1 }
                     ]
                 },
                 options: {
@@ -890,6 +939,7 @@
                             font: { size: 9, weight: '900' },
                             formatter: (v, ctx) => (ctx.dataset.type === 'bar' ? (v > 0 ? v.toFixed(1) : '') : Math.round(v) + '°'),
                             color: (ctx) => (ctx.dataIndex === 0 ? '#9CA3AF' : (ctx.dataset.type === 'bar' ? '#007AFF' : inkColor())),
+                            anchor: (ctx) => (ctx.dataset.type === 'bar' ? 'start' : 'center'),
                             align: (ctx) => (ctx.dataset.type === 'bar' ? 'top' : (ctx.dataset.data[ctx.dataIndex] === Math.max(...ctx.dataset.data) ? 'top' : 'bottom'))
                         }
                     },
@@ -974,8 +1024,8 @@
                     datasets: series.map(x => ({
                         label: x.label, data: x[field].map(cv),
                         borderColor: x.color, backgroundColor: x.color,
-                        borderWidth: x.id === mainModel ? 3.5 : 2, borderDash: x.dashed ? [6, 4] : [],
-                        tension: 0.35, pointRadius: 2, spanGaps: true
+                        borderWidth: x.id === mainModel ? 4 : 2, borderDash: x.dashed ? [6, 4] : [],
+                        pointRadius: 2, spanGaps: true
                     }))
                 },
                 options: {
@@ -1091,8 +1141,8 @@
                 ]);
                 document.getElementById('ui-lbl-ens-rain').innerText = t('ens_rain');
 
-                const band = (data, color) => ({ type: 'line', data, yAxisID: 'y', borderColor: 'rgba(0,0,0,0)', backgroundColor: color, pointRadius: 0, tension: 0.4, datalabels: { display: false } });
-                const line = (data, color, align) => ({ type: 'line', data, yAxisID: 'y', borderColor: color, borderWidth: 3, pointRadius: 3, pointBackgroundColor: 'white', tension: 0.4,
+                const band = (data, color) => ({ type: 'line', data, yAxisID: 'y', borderColor: 'rgba(0,0,0,0)', backgroundColor: color, borderWidth: 0, pointRadius: 0, order: 1, datalabels: { display: false } });
+                const line = (data, color, align) => ({ type: 'line', data, yAxisID: 'y', borderColor: color, borderWidth: 3, pointRadius: 3, pointBackgroundColor: 'white',
                     datalabels: { display: true, align, anchor: align === 'top' ? 'end' : 'start', offset: 4, formatter: v => Math.round(v) + '°', font: { size: 9, weight: '900' }, color } });
 
                 if (STATE.charts.e) STATE.charts.e.destroy();
@@ -1121,7 +1171,7 @@
                 STATE.charts.er = new Chart(document.getElementById('chart-ens-rain'), {
                     type: 'bar',
                     plugins: [yesterdayBand],
-                    data: { labels, datasets: [{ label: t('ens_prob'), data: e.prob, backgroundColor: 'rgba(0, 122, 255, 0.3)', borderColor: '#007AFF', borderWidth: 1, borderRadius: 4, barPercentage: 0.6 }] },
+                    data: { labels, datasets: [{ label: t('ens_prob'), data: e.prob, backgroundColor: 'rgba(0, 122, 255, 0.3)', borderColor: '#007AFF', borderWidth: 1, barPercentage: 0.6 }] },
                     options: {
                         responsive: true, maintainAspectRatio: false,
                         layout: { padding: { top: 16 } },

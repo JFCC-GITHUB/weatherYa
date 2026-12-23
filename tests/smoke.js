@@ -129,6 +129,26 @@ function mockPrevRuns(u) {
     await page.click('#theme-btn'); assert.ok(await page.evaluate(() => document.documentElement.classList.contains('dark')));
     await page.click('#theme-btn');
   });
+  check('像素風圖表：六張圖都有畫，線的位置仍符合數值', async () => {
+    await page.click('#tabbar button[data-tab=md]'); await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const near = (c, x, y, hex) => {   // (x, y) 附近 ±3px 是否有該顏色的實心方格
+        const k = c.currentDevicePixelRatio, d = c.ctx.getImageData((x - 3) * k, (y - 3) * k, 7 * k, 7 * k).data;
+        const [R, G, B] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+        for (let i = 0; i < d.length; i += 4) if (d[i] === R && d[i + 1] === G && d[i + 2] === B && d[i + 3] === 255) return true;
+        return false;
+      };
+      const out = {};
+      for (const k of ['h', 'd', 'ch', 'cl', 'e', 'er']) {
+        const c = STATE.charts[k]; c.stop(); c.options.animation = false; c.resize(360, 240); c.update(); c.stop(); c.draw();   // 測試時鐘是凍結的，動畫不會自己跑完
+        const i = c.data.datasets.findIndex(s => (k === 'er' || s.type !== 'bar') && /^#/.test(s.borderColor) && !s.borderDash?.length), p = c.getDatasetMeta(i).data, col = c.data.datasets[i].borderColor;
+        out[k] = c.getDatasetMeta(i).type === 'bar' ? near(c, p[0].x, p[0].y, col) : [1, 2, 3].every(j => near(c, (p[j].x + p[j + 1].x) / 2, (p[j].y + p[j + 1].y) / 2, col));
+      }
+      return out;
+    });
+    assert.deepStrictEqual(r, { h: true, d: true, ch: true, cl: true, e: true, er: true });
+    await page.click('#tabbar button[data-tab=ov]');
+  });
   check('天空背景：各種天氣日夜都畫得出來，且動畫會改變畫面', async () => {
     await page.waitForFunction(() => document.body.classList.contains('sky-on') && SKY.scene, null, { timeout: 20000 });
     const shots = await page.evaluate(async () => {
