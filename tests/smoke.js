@@ -71,7 +71,7 @@ function mockPrevRuns(u) {
   await ctx.route('https://air-quality-api.open-meteo.com/**', r => json(r, { current: { us_aqi: 58 } }));
   await ctx.route('https://nominatim.openstreetmap.org/**', r => json(r, { address: { city: 'Zhubei' } }));
   // CDN 全部擋掉：頁面必須只靠 repo 裡的函式庫運作
-  for (const pat of ['https://cdn.jsdelivr.net/**', 'https://unpkg.com/**', 'https://cdn.tailwindcss.com/**', 'https://api.rainviewer.com/**', '**/*basemaps.cartocdn.com/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
+  for (const pat of ['https://cdn.jsdelivr.net/**', 'https://unpkg.com/**', 'https://cdn.tailwindcss.com/**', 'https://api.rainviewer.com/**', 'https://api.librewxr.net/**', 'https://tile.openstreetmap.org/**', 'https://fonts.googleapis.com/**']) await ctx.route(pat, r => r.abort());
 
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -213,6 +213,28 @@ function mockPrevRuns(u) {
     assert.ok((await at(11.9, 3.9)).includes('厚外套') && (await at(11.9, 3.9)).includes('溫差'));
     assert.strictEqual(await at(null, 3), '');
     assert.ok((await text('#outfit')).length > 2);
+  });
+  check('雷達：優先 LibreWXR（含預測），故障時退回 RainViewer', async () => {
+    const now = Math.floor(NOW / 1000);
+    const maps = (nowcast, age = 0) => ({ host: 'https://radar.test', radar: { past: [{ time: now - age - 600, path: '/a' }, { time: now - age, path: '/b' }], nowcast } });
+    await ctx.route('https://radar.test/**', r => r.fulfill({ contentType: 'image/png', body: fs.readFileSync(path.join(ROOT, 'icon-512.png')) }));
+    const libre = 'https://api.librewxr.net/**', rv = 'https://api.rainviewer.com/**';
+    const open = async () => {
+      // 清掉上一次的圖層，才能確定讀到的是這次載入的結果
+      await page.evaluate(() => { RADAR.layers.forEach(l => l && RADAR.map.removeLayer(l)); RADAR.layers = []; });
+      await page.click('button[aria-label=radar]');
+      await page.waitForFunction(() => RADAR.layers.some(Boolean) && document.querySelector('#radar-map .leaflet-control-attribution').textContent.match(/LibreWXR|RainViewer/));
+      const got = await page.evaluate(() => [RADAR.frames.length, document.querySelector('#radar-map .leaflet-control-attribution').textContent]);
+      await page.click('#ui-radar-close'); return got;
+    };
+    await ctx.route(libre, r => json(r, maps([{ time: now + 600, path: '/c' }])));
+    await ctx.route(rv, r => json(r, maps([])));
+    let [n, credit] = await open();
+    assert.strictEqual(n, 3); assert.ok(credit.includes('LibreWXR') && credit.includes('OpenStreetMap contributors'), credit);
+    await ctx.route(libre, r => json(r, maps([], 7200)));       // 資料過期
+    [n, credit] = await open(); assert.ok(n === 2 && credit.includes('RainViewer') && !credit.includes('LibreWXR'), credit);
+    await ctx.route(libre, r => r.abort());                      // 服務掛掉
+    [n, credit] = await open(); assert.ok(credit.includes('RainViewer'), credit);
   });
   check('定位失敗時顯示提示，切到固定地點就消失', async () => {
     const denied = await browser.newContext();   // 沒給 geolocation 權限

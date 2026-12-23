@@ -279,6 +279,7 @@
             <div class="relative flex-shrink-0">
                 <div id="mini-map"></div>
                 <button onclick="openRadar()" class="absolute inset-0 z-20 rounded-[20px]" aria-label="radar"></button>
+                <span class="absolute top-0 right-1 z-20 text-[10px] bg-white/85 text-slate-700 rounded pointer-events-none">© OSM</span>
                 <span id="ui-radar-lbl" class="absolute bottom-1 left-1 right-1 z-20 text-center text-[10px] font-black bg-white/85 text-slate-700 rounded-lg pointer-events-none">雷達</span>
             </div>
         </section>
@@ -1440,7 +1441,7 @@
             renderSky();
         }
 
-        // ---------- 雨雲雷達（RainViewer） ----------
+        // ---------- 雨雲雷達（LibreWXR，備援 RainViewer） ----------
         const RADAR = { map: null, marker: null, layers: [], frames: [], idx: 0, timer: null, playing: true, host: '' };
         function openRadar() {
             const m = document.getElementById('radar-modal');
@@ -1448,7 +1449,7 @@
             const { lat, lon } = STATE.coords;
             if (!RADAR.map) {
                 RADAR.map = L.map('radar-map', { zoomControl: true }).setView([lat, lon], 6);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO', maxZoom: 12 }).addTo(RADAR.map);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', maxZoom: 12 }).addTo(RADAR.map);
                 RADAR.marker = L.marker([lat, lon]).addTo(RADAR.map);
             } else { RADAR.map.setView([lat, lon], 6); RADAR.marker.setLatLng([lat, lon]); }
             setTimeout(() => RADAR.map.invalidateSize(), 50);
@@ -1459,27 +1460,43 @@
             const m = document.getElementById('radar-modal');
             m.classList.add('hidden'); m.classList.remove('flex');
         }
-        async function loadRadar() {
+        // LibreWXR 有短時預測（台灣用氣象署雷達），但標示為實驗性；失敗就退回 RainViewer
+        const RADAR_SOURCES = [
+            { url: 'https://api.librewxr.net/public/weather-maps.json', credit: 'Weather data via <a href="https://librewxr.net/terms">LibreWXR</a> (CC BY 4.0)・中央氣象署' },
+            { url: 'https://api.rainviewer.com/public/weather-maps.json', credit: 'Radar: <a href="https://www.rainviewer.com/">RainViewer</a>' }
+        ];
+        async function loadRadar(from = 0) {
             const msg = document.getElementById('radar-msg');
             msg.innerText = '';
-            try {
-                const j = await fetchWithRetry('https://api.rainviewer.com/public/weather-maps.json', 2, false);
-                RADAR.layers.forEach(l => l && RADAR.map.removeLayer(l));
-                RADAR.layers = [];
-                RADAR.host = j.host;
-                RADAR.frames = [...(j.radar?.past || []).map(f => ({ ...f, nowcast: false })), ...(j.radar?.nowcast || []).map(f => ({ ...f, nowcast: true }))];
-                if (!RADAR.frames.length) throw new Error('no radar frames');
-                showRadarFrame((j.radar?.past || []).length ? (j.radar.past.length - 1) : 0);
-                RADAR.playing = true;
-                document.getElementById('radar-play').innerText = '⏸';
-                clearInterval(RADAR.timer);
-                RADAR.timer = setInterval(() => { if (RADAR.playing) showRadarFrame((RADAR.idx + 1) % RADAR.frames.length); }, 800);
-            } catch (e) { console.error(e); msg.innerText = t('radar_fail'); }
+            clearInterval(RADAR.timer);
+            for (let k = from; k < RADAR_SOURCES.length; k++) {
+                try {
+                    const res = await fetch(RADAR_SOURCES[k].url, { signal: AbortSignal.timeout(6000) });
+                    if (!res.ok) throw new Error('radar ' + res.status);
+                    const j = await res.json();
+                    const past = j.radar?.past || [];
+                    // 超過 1 小時沒更新視為故障
+                    if (!past.length || Date.now() / 1000 - past[past.length - 1].time > 3600) throw new Error('stale radar');
+                    RADAR.layers.forEach(l => l && RADAR.map.removeLayer(l));
+                    RADAR.layers = [];
+                    RADAR.src = k;
+                    RADAR.host = j.host;
+                    RADAR.frames = [...past.map(f => ({ ...f, nowcast: false })), ...(j.radar.nowcast || []).map(f => ({ ...f, nowcast: true }))];
+                    showRadarFrame(past.length - 1);
+                    RADAR.playing = true;
+                    document.getElementById('radar-play').innerText = '⏸';
+                    clearInterval(RADAR.timer);
+                    RADAR.timer = setInterval(() => { if (RADAR.playing) showRadarFrame((RADAR.idx + 1) % RADAR.frames.length); }, 800);
+                    return;
+                } catch (e) { console.error(e); }
+            }
+            msg.innerText = t('radar_fail');
         }
         function showRadarFrame(i) {
             if (!RADAR.layers[i]) {
                 const f = RADAR.frames[i];
-                RADAR.layers[i] = L.tileLayer(`${RADAR.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 5 }).addTo(RADAR.map);
+                RADAR.layers[i] = L.tileLayer(`${RADAR.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 5, attribution: RADAR_SOURCES[RADAR.src].credit }).addTo(RADAR.map);
+                if (RADAR.src === 0) RADAR.layers[i].once('tileerror', () => { if (RADAR.src === 0) { RADAR.src = 1; loadRadar(1); } });
             }
             RADAR.layers.forEach((l, k) => l && l.setOpacity(k === i ? 0.7 : 0));
             RADAR.idx = i;
@@ -1588,7 +1605,7 @@
         function updateMap(lat, lon) {
             if (!STATE.map) {
                 STATE.map = L.map('mini-map', { zoomControl: false, attributionControl: false, touchZoom: false, scrollWheelZoom: false, dragging: false }).setView([lat, lon], 9);
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png').addTo(STATE.map);
+                L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(STATE.map);
                 STATE.marker = L.marker([lat, lon]).addTo(STATE.map);
             } else {
                 STATE.map.setView([lat, lon], 9);
