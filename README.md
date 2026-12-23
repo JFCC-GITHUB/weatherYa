@@ -39,7 +39,7 @@
 - **多語系**：繁體中文、日本語、English，可隨時切換。
 - **天氣文字與日夜圖示**：目前、昨日、今日與 14 日預報都標示天氣文字（晴、多雲、陣雨、雷雨…）；12 小時圖與目前天氣會依日出日落顯示夜晚圖示（🌙、☁️）。
 - **詳細資訊**：濕度、未來 12 小時最高降雨機率、紫外線（含等級與今日最高）、日出、日落、空氣品質（US AQI 與等級）。
-- **雨雲雷達**：點選右上角的小地圖，開啟全螢幕地圖並播放最近的雨雲雷達動畫（過去約 2 小時），資料來自 RainViewer。
+- **雨雲雷達**：點選右上角的小地圖，開啟全螢幕地圖並播放雨雲雷達動畫（過去紀錄與短時預測），資料來自 LibreWXR（實驗性服務），失敗時自動改用 RainViewer（只有過去約 2 小時）。
 - **設定**：點選地點列的設定鈕，可切換 °C / °F，並管理地點（上下排序、改名、刪除）。
 - **下拉重新整理**：在頁面最上方往下拉即可強制更新；頁面回到前景超過 15 分鐘會自動更新。切換地點時只淡化內容並顯示頂部進度條，不再整頁遮住。
 - **分頁切換**：下方的「概覽／模式／14日」分頁列固定在頁面頂部，點選即可只顯示該分頁的內容，選擇會被記住。
@@ -85,6 +85,7 @@
 - [Google Fonts](https://fonts.google.com/)：Inter、Noto Sans TC / JP
 - [Open-Meteo](https://open-meteo.com/) 預報、集合預報（WeatherNext 2）與地理編碼 API
 - [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api)（空氣品質）
+- [LibreWXR](https://librewxr.net/)（雷達與短時預測，CC BY 4.0；台灣為中央氣象署雷達）
 - [RainViewer](https://www.rainviewer.com/api.html)（雨雲雷達圖磚）
 - [OpenStreetMap Nominatim](https://nominatim.org/)（反向地理編碼，將座標轉為城市名稱）
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) 底圖圖磚
