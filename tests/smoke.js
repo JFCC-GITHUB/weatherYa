@@ -131,7 +131,7 @@ function mockPrevRuns(u) {
     const shots = await page.evaluate(async () => {
       SKY.lowPower = true; updateSkyMotion();   // 停掉計時器，由測試自己走格
       const out = [], snap = () => { renderSky(); return SKY.renderer.domElement.toDataURL(); };
-      for (const [wx, day] of [['clear', true], ['overcast', true], ['rain', true], ['snow', true], ['clear', false], ['rain', false]]) {
+      for (const [wx, day] of [['clear', true], ['overcast', true], ['rain', true], ['thunder', true], ['snow', true], ['clear', false], ['rain', false]]) {
         await setSky(wx, day);
         const a = snap(); for (let i = 0; i < 15; i++) SKY.step();
         out.push({ wx, day, a, moved: a !== snap(), dark: document.body.classList.contains('sky-dark') });
@@ -140,6 +140,13 @@ function mockPrevRuns(u) {
     });
     assert.strictEqual(new Set(shots.map(s => s.a)).size, shots.length);
     for (const s of shots) { assert.ok(s.moved, `${s.wx} 沒有動`); assert.strictEqual(s.dark, !s.day); }
+    const strikes = await page.evaluate(async () => {   // 25 秒內的閃電次數：要有，但不能連閃
+      await setSky('thunder', true);
+      const bolt = SKY.scene.getObjectByName('bolt'); let n = 0, was = bolt.visible;
+      const still = was; for (let i = 0; i < 312; i++) { SKY.step(); if (bolt.visible && !was) n++; was = bolt.visible; }
+      return { still, n };
+    });
+    assert.ok(strikes.still && strikes.n >= 2 && strikes.n <= 5, JSON.stringify(strikes));
     const [w, cw] = await page.$eval('#sky', c => [c.width, c.clientWidth]); assert.strictEqual(w, Math.ceil(cw / 4));
   });
   check('天空背景：低耗電（rAF 30fps）與減少動態效果時停止動畫，恢復後重新開始', async () => {
