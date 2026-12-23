@@ -1,6 +1,8 @@
 # 計畫：讓 `Auto` 選最準的模式
 
-狀態：**只是計畫，尚未實作。**
+狀態：**記錄已開始**（`.github/workflows/accuracy.yml`，每天台北 06:20，寫到 `data` 分支的 `accuracy.csv`，地點只有竹北）。`Auto` 選模式的行為還沒改。
+目前實況用 ERA5 再分析；有氣象署金鑰（repo secret `CWA_API_KEY`）後再改用測站。
+注意：公開 repo 超過 60 天沒有活動時，GitHub 會停用排程。
 
 ## 現況與問題
 - 目前 `Auto` 依地理位置選模式。

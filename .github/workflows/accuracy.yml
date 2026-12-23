@@ -1,0 +1,34 @@
+name: Log model accuracy
+on:
+  schedule:
+    - cron: '20 22 * * *'   # 台北時間 06:20
+  workflow_dispatch:
+  push:                      # 改到記錄腳本時立刻跑一次，確認能用
+    branches: [main]
+    paths: ['scripts/log-accuracy.js', '.github/workflows/accuracy.yml']
+permissions:
+  contents: write
+concurrency: accuracy-log
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check out the data branch (created on first run)
+        run: |
+          if git ls-remote --exit-code origin refs/heads/data >/dev/null; then
+            git fetch --depth=1 origin data && git worktree add -B data ../data FETCH_HEAD
+          else
+            git worktree add --orphan -b data ../data
+          fi
+      - run: node scripts/log-accuracy.js ../data/accuracy.csv
+      - name: Commit
+        working-directory: ../data
+        run: |
+          git add accuracy.csv
+          git diff --cached --quiet && exit 0
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "accuracy log $(date -u +%F)"
+          git push origin data

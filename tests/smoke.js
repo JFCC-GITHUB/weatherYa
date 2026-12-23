@@ -175,6 +175,15 @@ function mockPrevRuns(u) {
     await at(49); assert.strictEqual(await tip(), '');
     await at(50); assert.ok((await tip()).includes('帶傘'));
   });
+  check('穿搭提醒：分級與溫差門檻', async () => {
+    const at = (a, b) => page.evaluate(([a, b]) => outfit(a, b), [a, b]);
+    assert.ok((await at(30, 25)).includes('防曬'));
+    assert.ok((await at(29.9, 25)).includes('短袖即可'));
+    assert.ok((await at(18, 11)).includes('薄長袖') && !(await at(18, 11)).includes('溫差'));
+    assert.ok((await at(11.9, 3.9)).includes('厚外套') && (await at(11.9, 3.9)).includes('溫差'));
+    assert.strictEqual(await at(null, 3), '');
+    assert.ok((await text('#outfit')).length > 2);
+  });
   check('定位失敗時顯示提示，切到固定地點就消失', async () => {
     const denied = await browser.newContext();   // 沒給 geolocation 權限
     await denied.route('**/*', r => r.request().url().startsWith('http://localhost') ? r.continue() : r.abort());
