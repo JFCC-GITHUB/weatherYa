@@ -5,8 +5,10 @@
  *       跨網域請求（天氣 API、CDN、地圖）不攔截，直接交給瀏覽器。
  */
 
-const CACHE_NAME = 'retroweather-pro-v5';
+const CACHE_NAME = 'retroweather-pro-v6';
 const ASSETS_TO_CACHE = [
+  './',
+  'index.html',
   'RetroWeather.html',
   'manifest.json',
   'tailwind.css',
