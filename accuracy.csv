@@ -124,3 +124,8 @@ date,place,model,tmax_fcst,tmin_fcst,rain_fcst,tmax_obs,tmin_obs,rain_obs
 2026-12-17,zhubei,gfs_global,23.4,18.8,1,21,19.2,7
 2026-12-17,zhubei,icon_seamless,22.9,19.5,4.3,21,19.2,7
 2026-12-17,zhubei,jma_seamless,21.7,18.2,2.4,21,19.2,7
+2026-12-18,zhubei,ecmwf_aifs025_single,22.1,19.2,4.9,25.2,18.3,2.2
+2026-12-18,zhubei,ecmwf_ifs025,25.5,18.9,1.9,25.2,18.3,2.2
+2026-12-18,zhubei,gfs_global,26.9,19.7,0.9,25.2,18.3,2.2
+2026-12-18,zhubei,icon_seamless,25,19.9,2.1,25.2,18.3,2.2
+2026-12-18,zhubei,jma_seamless,24.7,19.1,0.1,25.2,18.3,2.2
