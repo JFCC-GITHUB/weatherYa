@@ -513,6 +513,8 @@
             map: null,
             marker: null,
             sunTimes: [],
+            utcOffset: 0,
+            nowCode: null,
             reqId: 0,
             unit: localStorage.getItem('wy_v6_unit') === 'F' ? 'F' : 'C',
             loadedOnce: false,
@@ -605,6 +607,10 @@
             if (daySun) return stamp >= daySun.rise && stamp < daySun.set;
             const hh = parseLocal(stamp).hh; return hh >= 6 && hh < 18;
         }
+
+        // 所選地點的當地「此刻」，格式與 API 的時間字串相同
+        function localStamp(days = 0) { return new Date(Date.now() + STATE.utcOffset * 1000 + days * 864e5).toISOString().slice(0, 16); }
+        function showNowWx(isDay) { document.getElementById('curr-wx').innerText = `${getEmoji(STATE.nowCode, isDay)} ${wxText(STATE.nowCode)}`; }
 
         const MODEL_LABELS = {
             jma_seamless: 'JMA', kma_gdps: 'KMA', ecmwf_ifs025: 'ECMWF', gfs_global: 'GFS',
@@ -810,8 +816,9 @@
                 // 天氣文字與日夜圖示
                 const nowCode = h.weathercode?.[nowIdx];
                 // 用當地「此刻」而非整點判斷日夜，日落後才會馬上換成月亮
-                const isDay = isDayAt(new Date(Date.now() + (raw.utc_offset_seconds ?? 0) * 1000).toISOString().slice(0, 16));
-                document.getElementById('curr-wx').innerText = `${getEmoji(nowCode, isDay)} ${wxText(nowCode)}`;
+                STATE.utcOffset = raw.utc_offset_seconds ?? 0; STATE.nowCode = nowCode;
+                const isDay = isDayAt(localStamp());
+                showNowWx(isDay);
                 setSky(wxGroup(nowCode), isDay);
                 document.getElementById('yest-wx').innerText = wxText(d.weathercode?.[1]);
                 document.getElementById('today-wx').innerText = wxText(d.weathercode?.[2]);
@@ -1304,7 +1311,7 @@
 
         // ---------- 天空背景（three.js，低解析度放大） ----------
         const SKY_PX = 4, SKY_MS = 80;   // 每個點 4×4 CSS px、約 12fps：復古感，也省電
-        const SKY = { T: null, renderer: null, scene: null, camera: null, step: null, wx: 'clear', isDay: true, timer: 0, lowPower: true, size: '' };
+        const SKY = { T: null, renderer: null, scene: null, camera: null, step: null, paint: null, wx: 'clear', isDay: true, timer: 0, lowPower: true, size: '' };
         const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
         let skyLoading = null;
 
@@ -1323,8 +1330,9 @@
             canvas.addEventListener('webglcontextrestored', renderSky);
             window.addEventListener('resize', () => { if (SKY.size !== canvas.clientWidth + 'x' + canvas.clientHeight) drawSky(); });
             REDUCED_MOTION.addEventListener('change', updateSkyMotion);
-            document.addEventListener('visibilitychange', () => { updateSkyMotion(); probeLowPower(); });
+            document.addEventListener('visibilitychange', () => { updateSkyMotion(); probeLowPower(); tickSky(); });
             setInterval(probeLowPower, 30000);
+            setInterval(tickSky, 60000);
             probeLowPower();
         }
 
@@ -1353,6 +1361,25 @@
 
         function renderSky() { SKY.renderer.render(SKY.scene, SKY.camera); }
 
+        // 現在位於日出日落之間的哪裡：p＝這段白天（或夜晚）過了幾成，m＝離最近的日出或日落幾分鐘
+        function sunPhase() {
+            const ms = s => Date.parse(s + 'Z'), now = ms(localStamp());
+            const ev = [-1, 0, 1].flatMap(i => {
+                const day = localStamp(i).slice(0, 10), s = STATE.sunTimes.find(x => x.rise.slice(0, 10) === day);
+                return s ? [ms(s.rise), ms(s.set)] : [ms(day + 'T06:00'), ms(day + 'T18:00')];   // 與 isDayAt 的退路一致
+            });
+            const a = Math.max(...ev.filter(x => x <= now)), b = Math.min(...ev.filter(x => x > now));
+            return { p: (now - a) / (b - a), m: Math.min(now - a, b - now) / 60000 };
+        }
+
+        // 每分鐘讓天空跟上時間；跨過日出或日落才重建，其餘只移動日月、換底色，雲和雨不會跳動。靜止模式也照樣更新
+        function tickSky() {
+            if (document.hidden || !SKY.scene) return;
+            const isDay = isDayAt(localStamp());
+            if (isDay !== SKY.isDay) { SKY.isDay = isDay; showNowWx(isDay); drawSky(); }
+            else { SKY.paint(); renderSky(); }
+        }
+
         // 依天氣、日夜與深淺色主題重建場景；座標單位就是低解析度的像素，原點在左下
         function drawSky() {
             if (!SKY.renderer) return;
@@ -1379,15 +1406,16 @@
             };
 
             // 天空：8 階色帶
-            const [low, high] = (fair ? (dark ? ['#2C4A86', '#0A1433'] : ['#D3F0FF', '#5DB8FF']) : (dark ? ['#36435A', '#161E30'] : ['#DBE4EC', '#9DB1C6'])).map(c => new T.Color(c).convertLinearToSRGB());
-            const bands = new Uint8Array([...Array(8)].flatMap((_, i) => [...low.clone().lerp(high, i / 7).toArray().map(v => Math.round(v * 255)), 255]));
-            const tex = new T.DataTexture(bands, 1, 8); tex.colorSpace = T.SRGBColorSpace; tex.needsUpdate = true;
-            const sky = mesh(new T.PlaneGeometry(W, H), '#FFFFFF', W / 2, H / 2, -9); sky.material.map = tex;
+            const srgb = c => new T.Color(c).convertLinearToSRGB();
+            const base = (fair ? (dark ? ['#2C4A86', '#0A1433'] : ['#D3F0FF', '#5DB8FF']) : (dark ? ['#36435A', '#161E30'] : ['#DBE4EC', '#9DB1C6'])).map(srgb);
+            // 日出日落時的底色；亮、暗兩組各自配合深、淺色文字，過渡途中也維持對比
+            const twilight = (fair ? (dark ? ['#7A3B5E', '#1B1B4B'] : ['#FFC27A', '#8E9BE0']) : (dark ? ['#5A4152', '#1E1B30'] : ['#E6D2C4', '#9A9DB8'])).map(srgb);
+            const bands = new Uint8Array(32), tex = new T.DataTexture(bands, 1, 8); tex.colorSpace = T.SRGBColorSpace; const sky = mesh(new T.PlaneGeometry(W, H), '#FFFFFF', W / 2, H / 2, -9); sky.material.map = tex;
 
-            const cx = W / 2 + 12, cy = H - 66;   // 目前氣溫與小地圖之間的空位
+            let orb = null, disc = null;   // 太陽或月亮
             if (fair && isDay) {
-                const sun = new T.Group(); sun.position.set(cx, cy, -6); scene.add(sun);
-                mesh(new T.CircleGeometry(9, 20), '#FFC21A', 0, 0, 0, sun);
+                const sun = orb = new T.Group(); scene.add(sun);
+                disc = mesh(new T.CircleGeometry(9, 20), '#FFC21A', 0, 0, 0, sun);
                 for (let i = 0; i < 8; i++) {
                     const a = i * Math.PI / 4;
                     mesh(new T.PlaneGeometry(4, 2), '#FF9F0A', Math.cos(a) * 13, Math.sin(a) * 13, 0, sun).rotation.z = a;
@@ -1399,9 +1427,21 @@
                 stars.forEach(s => { s.position.z = -8; });
                 let n = 0;
                 steps.push(() => { n++; stars[1].material.color.set(n % 24 < 12 ? '#9FB6E8' : '#4A62A0'); });
-                mesh(new T.CircleGeometry(10, 24), '#F6EFC8', cx, cy, -6);
-                [[-3, 3, 2.5], [4, 0, 2], [-1, -5, 1.6]].forEach(([x, y, r]) => mesh(new T.CircleGeometry(r, 10), '#D6CC9A', cx + x, cy + y, -5));
+                orb = new T.Group(); scene.add(orb);
+                mesh(new T.CircleGeometry(10, 24), '#F6EFC8', 0, 0, 0, orb);
+                [[-3, 3, 2.5], [4, 0, 2], [-1, -5, 1.6]].forEach(([x, y, r]) => mesh(new T.CircleGeometry(r, 10), '#D6CC9A', x, y, 0.1, orb));
             }
+            SKY.paint = () => {
+                const { p, m } = sunPhase(), k = Math.min(1, m / (isDay ? 60 : 45)), arc = Math.sin(Math.PI * p);
+                const [low, high] = twilight.map((c, i) => c.clone().lerp(base[i], k));
+                for (let i = 0; i < 8; i++) bands.set([...low.clone().lerp(high, i / 7).toArray().map(v => Math.round(v * 255)), 255], i * 4);
+                tex.needsUpdate = true;
+                // 暗天空是淺色字，日月只走氣溫與小地圖之間的空位；亮天空是深色字，太陽可以橫越整個畫面
+                if (dark) orb?.position.set(W * (0.52 + 0.36 * p), H - 64 + 8 * arc, -6);
+                else orb?.position.set(W * (0.12 + 0.76 * p), H - 130 + 80 * arc, -6);
+                disc?.material.color.set('#FF7A3C').lerp(new T.Color('#FFC21A'), k);
+            };
+            SKY.paint();
 
             const cloudN = { clear: 0, mostly_clear: 2, partly: 4 }[wx] ?? 9;
             const cloudColors = fair ? (dark ? ['#3B4F80'] : ['#FFFFFF']) : (dark ? ['#46546E', '#3C4960'] : ['#F4F7FA', '#C6D1DC']);

@@ -182,6 +182,28 @@ function mockPrevRuns(u) {
     assert.ok(strikes.still && strikes.n >= 2 && strikes.n <= 5, JSON.stringify(strikes));
     const [w, cw] = await page.$eval('#sky', c => [c.width, c.clientWidth]); assert.strictEqual(w, Math.ceil(cw / 4));
   });
+  check('天空背景：頁面開著時跟著當地時間變化，且全天文字對比足夠', async () => {
+    const at = async min => { await ctx.clock.setFixedTime(tpeMidnight(0).getTime() - OFF + min * 60e3); return page.evaluate(() => {
+      const old = SKY.scene; tickSky();
+      const px = [...SKY.scene.children[0].material.map.image.data], ink = document.body.classList.contains('sky-dark') ? '#F8FAFC' : '#0F172A';
+      const lum = c => c.map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const L = lum([1, 3, 5].map(i => parseInt(ink.slice(i, i + 2), 16)));
+      const contrast = Math.min(...[...Array(8)].map((_, i) => { const l = lum(px.slice(i * 4, i * 4 + 3)); return (Math.max(l, L) + 0.05) / (Math.min(l, L) + 0.05); }));
+      return { px: px.join(), contrast, rebuilt: old !== SKY.scene, day: SKY.isDay, wx: document.getElementById('curr-wx').innerText };
+    }); };
+    try {
+      for (const wx of ['partly', 'overcast']) {
+        await page.evaluate(w => { SKY.wx = w; drawSky(); }, wx);
+        for (let m = 0; m < 1440; m += 15) { const r = await at(m); assert.ok(r.contrast >= 4.5, `${wx} ${m} 分 對比 ${r.contrast.toFixed(2)}`); }
+      }
+      // 模擬資料：06:00 日出、17:30 日落
+      const noon = await at(720), late = await at(1045), dusk = await at(1055), night = await at(1320);
+      assert.ok(noon.day && late.day && !dusk.day && !night.day);
+      assert.ok(!late.rebuilt && dusk.rebuilt && !night.rebuilt);
+      assert.strictEqual(new Set([noon, late, dusk, night].map(r => r.px)).size, 4);
+      assert.notStrictEqual(late.wx, dusk.wx);
+    } finally { await ctx.clock.setFixedTime(NOW); await page.evaluate(() => refresh()); }
+  });
   check('天空背景：低耗電（rAF 30fps）與減少動態效果時停止動畫，恢復後重新開始', async () => {
     const probe = ms => page.evaluate(async ms => { window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), ms); await probeLowPower(); return !!SKY.timer; }, ms);
     const running = () => page.evaluate(() => !!SKY.timer);
