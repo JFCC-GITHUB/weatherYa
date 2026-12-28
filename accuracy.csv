@@ -139,3 +139,13 @@ date,place,model,tmax_fcst,tmin_fcst,rain_fcst,tmax_obs,tmin_obs,rain_obs
 2026-12-20,zhubei,gfs_global,14.6,12.1,15.7,15.2,13,17.5
 2026-12-20,zhubei,icon_seamless,16.1,13.1,7.2,15.2,13,17.5
 2026-12-20,zhubei,jma_seamless,17.5,13,7.7,15.2,13,17.5
+2026-12-21,zhubei,ecmwf_aifs025_single,15.5,12.2,0.4,16.3,13.2,0
+2026-12-21,zhubei,ecmwf_ifs025,17.1,12.1,0,16.3,13.2,0
+2026-12-21,zhubei,gfs_global,16.9,11.8,0,16.3,13.2,0
+2026-12-21,zhubei,icon_seamless,15.8,12.4,0,16.3,13.2,0
+2026-12-21,zhubei,jma_seamless,17.4,12.1,0,16.3,13.2,0
+2026-12-22,zhubei,ecmwf_aifs025_single,22.8,14.4,0.1,22.8,15.6,0
+2026-12-22,zhubei,ecmwf_ifs025,22.9,12.7,0,22.8,15.6,0
+2026-12-22,zhubei,gfs_global,23.5,14.4,0,22.8,15.6,0
+2026-12-22,zhubei,icon_seamless,23.2,13.8,0,22.8,15.6,0
+2026-12-22,zhubei,jma_seamless,23.3,14.5,0,22.8,15.6,0
